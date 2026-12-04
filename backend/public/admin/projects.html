@@ -6,24 +6,46 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Projects</title>
-    <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
   </head>
   <body>
     <div class="topbar" id="topbar"></div>
-    <div class="wrap wide">
-      <div class="grid">
-        <div class="card">
-          <h2>All Projects</h2>
-          <table>
-            <thead><tr><th>Title</th><th>Status</th><th>Created by</th><th>Created</th><th></th></tr></thead>
-            <tbody id="rows"></tbody>
-          </table>
-          <div class="muted" id="msg" style="margin-top: 10px"></div>
-        </div>
-      </div>
+    <div class="wrap wide admin-wrap">
+      <main class="admin-page admin-projects-page">
+        <section class="admin-hero">
+          <div class="admin-hero-copy">
+            <p class="admin-eyebrow">Workspace directory</p>
+            <h1>Projects</h1>
+            <p>See every editorial workspace, its owner, current status, and the articles being produced inside it.</p>
+          </div>
+          <div class="admin-hero-summary" aria-label="Project summary">
+            <div><span>Total</span><strong id="projectTotal">—</strong></div>
+            <div class="is-accent"><span>Active</span><strong id="activeProjectTotal">—</strong></div>
+            <div><span>Other</span><strong id="otherProjectTotal">—</strong></div>
+          </div>
+        </section>
+
+        <section class="card admin-panel">
+          <div class="admin-panel-head">
+            <div>
+              <p class="admin-section-kicker">Platform workspaces</p>
+              <h2>All projects</h2>
+              <p>Open a workspace to inspect its articles, writers, statuses, and payment records.</p>
+            </div>
+            <span class="admin-panel-symbol material-symbols-outlined" aria-hidden="true">folder_copy</span>
+          </div>
+          <div class="admin-table-shell">
+            <table class="mobile-stack-table admin-table admin-projects-table">
+              <thead><tr><th>Project</th><th>Status</th><th>Created by</th><th>Created</th><th>Actions</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="admin-panel-footer"><div class="admin-message" id="msg"></div></div>
+        </section>
+      </main>
     </div>
     <script>
       (async function () {
@@ -44,14 +66,19 @@
         async function refresh() {
           APP.ui.tableSkeleton("rows", { rows: 8, cols: 5 });
           const projects = await APP.apiFetch("/api/projects");
+          const allProjects = projects.projects || [];
+          const activeProjects = allProjects.filter((project) => project.status === "active");
+          document.getElementById("projectTotal").textContent = String(allProjects.length);
+          document.getElementById("activeProjectTotal").textContent = String(activeProjects.length);
+          document.getElementById("otherProjectTotal").textContent = String(allProjects.length - activeProjects.length);
           document.getElementById("rows").innerHTML = (projects.projects || [])
             .map((p) => `<tr>
-              <td>${APP.escapeHtml(p.title)}</td>
-              <td class="muted">${APP.escapeHtml(p.status)}</td>
-              <td class="muted">${APP.escapeHtml(p.created_by)}</td>
-              <td class="muted">${APP.escapeHtml(new Date(p.created_at).toLocaleString())}</td>
-              <td class="right">
-                <a href="/admin/project-detail.html?id=${encodeURIComponent(p.id)}"><button class="secondary" type="button">Open</button></a>
+              <td data-label="Project"><div class="admin-table-primary">${APP.escapeHtml(p.title)}</div><div class="muted">${APP.escapeHtml(p.id)}</div></td>
+              <td data-label="Status"><span class="admin-status ${p.status === "active" ? "is-active" : ""}">${APP.escapeHtml(p.status || "unknown")}</span></td>
+              <td class="muted" data-label="Created by">${APP.escapeHtml(p.created_by)}</td>
+              <td class="muted" data-label="Created">${APP.escapeHtml(new Date(p.created_at).toLocaleString())}</td>
+              <td class="right admin-action-cell" data-label="Actions">
+                <a href="/admin/project-detail.html?id=${encodeURIComponent(p.id)}"><button class="secondary" type="button">Open project</button></a>
                 <button class="danger" data-delete="${p.id}" data-title="${APP.escapeHtml(p.title)}" type="button">Delete</button>
               </td>
             </tr>`)

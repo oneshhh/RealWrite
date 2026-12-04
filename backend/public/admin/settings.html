@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Settings</title>
-    <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
@@ -32,25 +32,22 @@
   </head>
   <body>
     <div class="topbar" id="topbar"></div>
-    <div class="wrap wide">
-      <main class="settings-shell">
-        <section class="card">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-            <div>
-              <h1 style="margin:0">Workspace Settings</h1>
-              <div class="muted" style="margin-top:6px">
-                Review the same deployment and integration values used during setup. Blank secret fields keep the current saved value.
-              </div>
-            </div>
-            <div class="right" style="flex-wrap:wrap;">
-              <a href="/admin/payments.html"><button class="secondary" type="button">Payments</button></a>
-              <a href="/admin/projects.html"><button class="secondary" type="button">Projects</button></a>
-            </div>
+    <div class="wrap wide admin-wrap">
+      <main class="settings-shell admin-page admin-settings-page">
+        <section class="admin-hero">
+          <div class="admin-hero-copy">
+            <p class="admin-eyebrow">Configuration</p>
+            <h1>Workspace settings</h1>
+            <p>Review deployment, database, integration, and upload settings. Blank secret fields keep the currently saved value.</p>
+          </div>
+          <div class="admin-hero-actions">
+            <a class="admin-action secondary" href="/admin/payments.html"><span class="material-symbols-outlined" aria-hidden="true">payments</span>Payments</a>
+            <a class="admin-action primary" href="/admin/projects.html"><span class="material-symbols-outlined" aria-hidden="true">folder_open</span>Projects</a>
           </div>
         </section>
 
-        <div class="settings-grid">
-          <section class="card">
+        <div class="settings-grid admin-settings-layout">
+          <section class="card admin-panel admin-settings-form-card">
             <form id="settingsForm" style="display:grid;gap:18px;">
               <section class="settings-section">
                 <div>
@@ -199,13 +196,15 @@
           </section>
 
           <aside class="settings-stack">
-            <section class="card">
-              <h2 style="margin-top:0">Current Status</h2>
+            <section class="card admin-panel admin-settings-side-card">
+              <p class="admin-section-kicker">Environment</p>
+              <h2>Current status</h2>
               <div class="settings-status-grid" id="settingsStatus"></div>
             </section>
 
-            <section class="card">
-              <h2 style="margin-top:0">Persistence</h2>
+            <section class="card admin-panel admin-settings-side-card">
+              <p class="admin-section-kicker">Storage</p>
+              <h2>Persistence</h2>
               <div class="settings-note">
                 These settings are currently saved in the server runtime configuration file and environment context, not in the workspace database.
                 <br /><br />

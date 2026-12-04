@@ -6,55 +6,99 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Dashboard</title>
-    <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
   </head>
   <body>
     <div class="topbar" id="topbar"></div>
-    <div class="wrap wide">
-      <div class="grid">
-        <div class="card">
-          <h3 id="welcome" style="margin:0"></h3>
-          <div class="muted" style="margin-top:6px">System overview: projects, articles, and payments.</div>
-        </div>
+    <div class="wrap wide admin-wrap">
+      <main class="admin-page admin-dashboard-page">
+        <section class="admin-hero">
+          <div class="admin-hero-copy">
+            <p class="admin-eyebrow">Administration</p>
+            <h1>Control center</h1>
+            <p id="welcome">Welcome back. Monitor the workspace, people, projects, articles, and payouts from one place.</p>
+          </div>
+          <div class="admin-hero-actions">
+            <a class="admin-action secondary" href="/admin/users.html">
+              <span class="material-symbols-outlined" aria-hidden="true">group</span>
+              Manage users
+            </a>
+            <a class="admin-action primary" href="/admin/projects.html">
+              <span class="material-symbols-outlined" aria-hidden="true">folder_open</span>
+              Browse projects
+            </a>
+          </div>
+        </section>
 
-        <div class="card">
-          <h2>Projects</h2>
-          <table>
-            <thead><tr><th>Title</th><th>Status</th><th>Created</th><th></th></tr></thead>
-            <tbody id="projectRows"></tbody>
-          </table>
-          <div class="right" style="margin-top: 12px">
-            <a href="/admin/projects.html"><button class="secondary" type="button">View all projects</button></a>
-          </div>
-        </div>
+        <section class="admin-metrics" aria-label="Workspace overview">
+          <article class="admin-metric featured">
+            <span class="admin-metric-icon material-symbols-outlined" aria-hidden="true">folder_managed</span>
+            <div><p>Projects</p><strong id="projectMetric">—</strong><span>Workspaces across the platform</span></div>
+          </article>
+          <article class="admin-metric">
+            <span class="admin-metric-icon material-symbols-outlined" aria-hidden="true">article</span>
+            <div><p>Articles</p><strong id="articleMetric">—</strong><span>Tracked editorial records</span></div>
+          </article>
+          <article class="admin-metric">
+            <span class="admin-metric-icon material-symbols-outlined" aria-hidden="true">groups</span>
+            <div><p>People</p><strong id="userMetric">—</strong><span>Admins, managers, and writers</span></div>
+          </article>
+        </section>
 
-        <div class="card">
-          <h2>Articles</h2>
-          <div class="two" style="margin: 10px 0 12px 0; align-items:end;">
+        <section class="card admin-panel">
+          <div class="admin-panel-head">
             <div>
-              <label class="muted">Project filter</label>
-              <select id="projectFilter"></select>
+              <p class="admin-section-kicker">Workspace directory</p>
+              <h2>Recent projects</h2>
+              <p>Open a project to inspect its article pipeline and activity.</p>
             </div>
+            <a class="admin-text-link" href="/admin/projects.html">View all <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></a>
+          </div>
+          <div class="admin-table-shell">
+            <table class="mobile-stack-table admin-table">
+              <thead><tr><th>Project</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+              <tbody id="projectRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card admin-panel">
+          <div class="admin-panel-head admin-panel-head-with-toolbar">
             <div>
-              <label class="muted">Search</label>
-              <input id="q" placeholder="Search by title or article ID..." />
+              <p class="admin-section-kicker">Editorial oversight</p>
+              <h2>All articles</h2>
+              <p>Search every project and review article, writer, status, and payment information.</p>
+            </div>
+            <div class="admin-toolbar admin-toolbar-two">
+              <label class="admin-field">
+                <span>Project</span>
+                <select id="projectFilter"></select>
+              </label>
+              <label class="admin-field">
+                <span>Search</span>
+                <input id="q" placeholder="Title or article ID..." />
+              </label>
             </div>
           </div>
-          <table>
-            <thead><tr><th>Title</th><th>Writer</th><th>Status</th><th>Payment</th><th>Updated</th><th></th></tr></thead>
-            <tbody id="rows"></tbody>
-          </table>
-          <div class="right" style="margin-top: 12px">
-            <button class="secondary" id="prev">Previous</button>
-            <span class="muted" id="pageInfo"></span>
-            <button class="secondary" id="next">Next</button>
+          <div class="admin-table-shell">
+            <table class="mobile-stack-table admin-table admin-articles-table">
+              <thead><tr><th>Article</th><th>Writer</th><th>Status</th><th>Payment</th><th>Updated</th><th>Actions</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
           </div>
-          <div class="muted" id="msg" style="margin-top: 10px"></div>
-        </div>
-      </div>
+          <div class="admin-panel-footer">
+            <div class="admin-message" id="msg"></div>
+            <div class="admin-pager">
+              <button class="secondary" id="prev">Previous</button>
+              <span class="muted" id="pageInfo"></span>
+              <button class="secondary" id="next">Next</button>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
 
     <script>
@@ -71,7 +115,7 @@
           ]
         });
 
-        document.getElementById("welcome").textContent = `Welcome, ${user.full_name || "Admin"}`;
+        document.getElementById("welcome").textContent = `Welcome, ${user.full_name || "Admin"}. Monitor the workspace, people, projects, articles, and payouts from one place.`;
         const msg = (t) => (document.getElementById("msg").textContent = t || "");
 
         const pageSize = 10;
@@ -95,8 +139,13 @@
         }
 
         async function loadProjects() {
-          const out = await APP.apiFetch("/api/projects");
+          const [out, userOut] = await Promise.all([
+            APP.apiFetch("/api/projects"),
+            APP.apiFetch("/api/users")
+          ]);
           projects = out.projects || [];
+          document.getElementById("projectMetric").textContent = String(projects.length);
+          document.getElementById("userMetric").textContent = String((userOut.users || []).length);
 
           projectFilter.innerHTML = [`<option value="">All projects</option>`]
             .concat(projects.map((p) => `<option value="${p.id}">${APP.escapeHtml(p.title)}</option>`))
@@ -106,10 +155,10 @@
             .slice(0, 10)
             .map(
               (p) => `<tr>
-                <td>${APP.escapeHtml(p.title)}</td>
-                <td class="muted">${APP.escapeHtml(p.status || "")}</td>
-                <td class="muted">${APP.escapeHtml(new Date(p.created_at).toLocaleString())}</td>
-                <td class="right"><a href="/admin/project-detail.html?id=${encodeURIComponent(p.id)}"><button class="secondary" type="button">Open</button></a></td>
+                <td data-label="Project"><div class="admin-table-primary">${APP.escapeHtml(p.title)}</div><div class="muted">${APP.escapeHtml(p.id)}</div></td>
+                <td data-label="Status"><span class="admin-status ${p.status === "active" ? "is-active" : ""}">${APP.escapeHtml(p.status || "unknown")}</span></td>
+                <td class="muted" data-label="Created">${APP.escapeHtml(new Date(p.created_at).toLocaleString())}</td>
+                <td class="right" data-label="Actions"><a href="/admin/project-detail.html?id=${encodeURIComponent(p.id)}"><button class="secondary" type="button">Open project</button></a></td>
               </tr>`
             )
             .join("");
@@ -126,18 +175,18 @@
                 ? `${paid ? "paid" : "pending"} • ₹${Number(p.amount || 0).toFixed(0)}`
                 : "—";
               return `<tr>
-                <td>
-                  <div style="font-weight:800">${APP.escapeHtml(a.title || "")}</div>
+                <td data-label="Article">
+                  <div class="admin-table-primary">${APP.escapeHtml(a.title || "")}</div>
                   <div class="muted">${APP.escapeHtml(a.unique_id || a.id)} • ${APP.escapeHtml(projectName.get(a.project_id) || "")}</div>
                 </td>
-                <td>
-                  <div style="font-weight:750">${APP.escapeHtml(u?.full_name || "—")}</div>
+                <td data-label="Writer">
+                  <div class="admin-table-primary">${APP.escapeHtml(u?.full_name || "—")}</div>
                   <div class="muted">${APP.escapeHtml(u?.email || "")}</div>
                 </td>
-                <td>${APP.badgeForStatus(a.status)}</td>
-                <td>${p ? (paid ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>") : "<span class='badge b-draft'>n/a</span>"}<div class="muted" style="margin-top:4px">${APP.escapeHtml(payText)}</div></td>
-                <td class="muted">${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleString())}</td>
-                <td class="right"><button class="danger" data-del="${a.id}">Delete</button></td>
+                <td data-label="Status">${APP.badgeForStatus(a.status)}</td>
+                <td data-label="Payment">${p ? (paid ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>") : "<span class='badge b-draft'>n/a</span>"}<div class="muted admin-table-subline">${APP.escapeHtml(payText)}</div></td>
+                <td class="muted" data-label="Updated">${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleString())}</td>
+                <td class="right" data-label="Actions"><button class="danger" data-del="${a.id}">Delete</button></td>
               </tr>`;
             })
             .join("");
@@ -172,6 +221,7 @@
 
           const out = await APP.apiFetch(`/api/articles/admin/list?${qs.toString()}`);
           total = out.total ?? total;
+          document.getElementById("articleMetric").textContent = String(total ?? 0);
           const articles = out.articles || [];
           updatePager();
 

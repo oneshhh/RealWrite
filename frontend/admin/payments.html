@@ -6,126 +6,110 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Payments</title>
-    <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
   </head>
   <body>
     <div class="topbar" id="topbar"></div>
-    <div class="wrap wide">
-      <div class="grid">
-        <div class="card">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <div>
-              <h2 style="margin:0">Payments</h2>
-              <div class="muted" style="margin-top:6px">View and settle payments across all projects and writers.</div>
-            </div>
-            <div class="right" style="flex-wrap:wrap;">
-              <a href="/admin/projects.html"><button class="secondary" type="button">Projects</button></a>
-              <a href="/admin/users.html"><button class="secondary" type="button">Users</button></a>
-            </div>
+    <div class="wrap wide admin-wrap">
+      <main class="admin-page admin-payments-page">
+        <section class="admin-hero">
+          <div class="admin-hero-copy">
+            <p class="admin-eyebrow">Financial operations</p>
+            <h1>Payments</h1>
+            <p>Review balances across every workspace, settle writer payments, and keep proof and history together.</p>
           </div>
-        </div>
+          <div class="admin-hero-actions">
+            <a class="admin-action secondary" href="/admin/users.html"><span class="material-symbols-outlined" aria-hidden="true">group</span>Users</a>
+            <a class="admin-action primary" href="/admin/projects.html"><span class="material-symbols-outlined" aria-hidden="true">folder_open</span>Projects</a>
+          </div>
+        </section>
 
-        <div class="card">
-          <h2>This Range</h2>
-          <div class="row">
-            <div class="stat">
-              <div class="pill dot green">Paid</div>
-              <div class="n" id="nPaid">0</div>
-            </div>
-            <div class="stat">
-              <div class="pill dot amber">Pending</div>
-              <div class="n" id="nPending">0</div>
-            </div>
-            <div class="stat">
-              <div class="pill dot blue">Payments</div>
-              <div class="n" id="nPayments">0</div>
-            </div>
-          </div>
-          <div class="muted" style="margin-top: 8px">Totals respect the same filters as the graph and table.</div>
-        </div>
+        <section class="admin-metrics admin-payment-metrics" aria-label="Payment totals for this range">
+          <article class="admin-metric featured">
+            <span class="admin-metric-icon material-symbols-outlined" aria-hidden="true">payments</span>
+            <div><p>Paid</p><strong id="nPaid">0</strong><span>Completed value in this range</span></div>
+          </article>
+          <article class="admin-metric">
+            <span class="admin-metric-icon material-symbols-outlined" aria-hidden="true">pending_actions</span>
+            <div><p>Pending</p><strong id="nPending">0</strong><span>Amount still waiting to settle</span></div>
+          </article>
+          <article class="admin-metric">
+            <span class="admin-metric-icon material-symbols-outlined" aria-hidden="true">receipt_long</span>
+            <div><p>Payments</p><strong id="nPayments">0</strong><span>Records matching the current filters</span></div>
+          </article>
+        </section>
 
-        <div class="card">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <section class="card admin-panel admin-trend-panel">
+          <div class="admin-panel-head">
             <div>
-              <h2 style="margin:0">Payment Trend</h2>
-              <div class="muted" style="margin-top:6px">Monthly paid and pending totals for the current payment timeline.</div>
+              <p class="admin-section-kicker">Timeline</p>
+              <h2>Payment trend</h2>
+              <p>Monthly paid and pending totals for the current payment timeline.</p>
             </div>
-            <div class="right" style="gap:10px;align-items:center;">
-              <span class="pill dot green">Paid</span>
-              <span class="pill dot amber">Pending</span>
-            </div>
+            <div class="admin-chart-legend"><span class="pill dot green">Paid</span><span class="pill dot amber">Pending</span></div>
           </div>
-          <div id="trendEmpty" class="muted" style="margin-top:14px;display:none;">No payments match the current filters.</div>
-          <svg id="paymentTrend" viewBox="0 0 860 280" style="width:100%;height:auto;margin-top:14px;display:block;"></svg>
-        </div>
+          <div class="admin-chart-body">
+            <div id="trendEmpty" class="muted" style="display:none;">No payments match the current filters.</div>
+            <svg id="paymentTrend" viewBox="0 0 860 280" aria-label="Paid and pending payment trend"></svg>
+          </div>
+        </section>
 
-        <div class="card">
-          <h2>Payment History</h2>
-          <div class="two payment-filter-grid" style="margin: 10px 0 12px 0; align-items:end;">
+        <section class="card admin-panel">
+          <div class="admin-panel-head">
             <div>
-              <label class="muted">Project</label>
-              <select id="project"></select>
+              <p class="admin-section-kicker">Ledger</p>
+              <h2>Payment history</h2>
+              <p>Filter by workspace, writer, or month, then settle individual or selected payments.</p>
             </div>
-            <div>
-              <label class="muted">Writer</label>
-              <select id="writer"></select>
-            </div>
+            <span class="admin-panel-symbol material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
           </div>
-          <div class="two payment-filter-grid" style="margin: 0 0 12px 0; align-items:end;">
-            <div>
-              <label class="muted">From</label>
-              <input id="from" type="date" />
+          <div class="admin-filter-area">
+            <div class="admin-payment-filter-grid payment-filter-grid">
+              <label class="admin-field"><span>Project</span><select id="project"></select></label>
+              <label class="admin-field"><span>Writer</span><select id="writer"></select></label>
+              <label class="admin-field"><span>From</span><input id="from" type="date" /></label>
+              <label class="admin-field"><span>To</span><input id="to" type="date" /></label>
             </div>
-            <div>
-              <label class="muted">To</label>
-              <input id="to" type="date" />
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin: 0 0 12px 0;">
-            <div class="right payment-filter-actions" style="flex-wrap: wrap;">
-              <button class="secondary" id="prevMonth" type="button">←</button>
-              <span class="pill" id="monthLabel">This month</span>
-              <button class="secondary" id="nextMonth" type="button">→</button>
-              <button class="secondary" id="apply" type="button">Apply</button>
-              <button class="secondary" id="clear" type="button">Reset</button>
-            </div>
-            <div class="right" style="flex-wrap:wrap;">
-              <span class="muted" id="selectedInfo">0 selected</span>
-              <button class="secondary" id="bulkPay" type="button" disabled>Mark selected paid</button>
+            <div class="admin-filter-actions-row">
+              <div class="payment-filter-actions admin-month-controls">
+                <button class="secondary" id="prevMonth" type="button" aria-label="Previous month">←</button>
+                <span class="pill" id="monthLabel">This month</span>
+                <button class="secondary" id="nextMonth" type="button" aria-label="Next month">→</button>
+                <button class="secondary" id="apply" type="button">Apply filters</button>
+                <button class="secondary" id="clear" type="button">Reset</button>
+              </div>
+              <div class="admin-bulk-actions">
+                <span class="muted" id="selectedInfo">0 selected</span>
+                <button class="secondary" id="bulkPay" type="button" disabled>Mark selected paid</button>
+              </div>
             </div>
           </div>
 
-          <table class="mobile-stack-table payment-history-table admin-payment-history-table">
-            <thead>
-              <tr>
-                <th style="width:44px"><input id="selectAll" type="checkbox" aria-label="Select all pending payments on this page" /></th>
-                <th>Article</th>
-                <th>Writer</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Paid at</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody id="rows"></tbody>
-          </table>
-          <div class="right" style="margin-top: 12px">
-            <button class="secondary" id="prev">Previous</button>
-            <span class="muted" id="pageInfo"></span>
-            <button class="secondary" id="next">Next</button>
+          <div class="admin-table-shell">
+            <table class="mobile-stack-table payment-history-table admin-payment-history-table admin-table">
+              <thead>
+                <tr>
+                  <th style="width:44px"><input id="selectAll" type="checkbox" aria-label="Select all pending payments on this page" /></th>
+                  <th>Article</th><th>Writer</th><th>Amount</th><th>Status</th><th>Created</th><th>Paid at</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
           </div>
-          <div class="muted" id="msg" style="margin-top: 10px"></div>
-        </div>
-      </div>
+          <div class="admin-panel-footer">
+            <div class="admin-message" id="msg"></div>
+            <div class="admin-pager"><button class="secondary" id="prev">Previous</button><span class="muted" id="pageInfo"></span><button class="secondary" id="next">Next</button></div>
+          </div>
+        </section>
+      </main>
     </div>
 
     <dialog
       id="payModal"
-      style="border:1px solid rgba(229,226,225,0.95);border-radius:24px;background:rgba(255,255,255,0.9);color:var(--rw-text);padding:16px;max-width:520px;width:95%;box-shadow:var(--rw-shadow)"
+      class="admin-dialog"
     >
       <h3 id="payModalTitle" style="margin:0 0 10px 0">Mark paid</h3>
       <div class="muted" id="payFor"></div>
@@ -149,7 +133,7 @@
 
     <dialog
       id="proofModal"
-      style="border:1px solid rgba(229,226,225,0.95);border-radius:24px;background:rgba(255,255,255,0.9);color:var(--rw-text);padding:16px;max-width:520px;width:95%;box-shadow:var(--rw-shadow)"
+      class="admin-dialog"
     >
       <h3 style="margin:0 0 10px 0">Add payment proof</h3>
       <div class="muted" id="proofFor"></div>
@@ -362,7 +346,7 @@
               const articleMeta = article?.unique_id || p.article_id || "Accepted writing request";
               const articleStatus = article?.status || (p.article_id ? "-" : "request");
               return `<tr>
-                <td class="right">
+                <td class="right" data-label="Select">
                   ${p.status === "pending" ? `<input type="checkbox" data-select="${p.id}" ${checked} aria-label="Select payment" />` : ""}
                 </td>
                 <td data-label="Article">
@@ -373,11 +357,11 @@
                   <div style="font-weight:750">${APP.escapeHtml(writer?.full_name || "Writer")}</div>
                   <div class="muted">${APP.escapeHtml(writer?.email || "")}</div>
                 </td>
-                <td>${money(p.amount || 0)}</td>
-                <td>${p.status === "paid" ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>"}</td>
+                <td data-label="Amount">${money(p.amount || 0)}</td>
+                <td data-label="Status">${p.status === "paid" ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>"}</td>
                 <td class="muted" data-label="Created">${APP.escapeHtml(new Date(p.created_at).toLocaleString())}</td>
                 <td class="muted" data-label="Paid at">${p.paid_at ? APP.escapeHtml(new Date(p.paid_at).toLocaleString()) : "-"}</td>
-                <td class="right">
+                <td class="right admin-action-cell" data-label="Actions">
                   ${
                     p.status === "pending"
                       ? `<button class="secondary" data-pay="${p.id}">Mark paid</button>`

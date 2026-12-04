@@ -6,53 +6,82 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Users</title>
-    <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
   </head>
   <body>
     <div class="topbar" id="topbar"></div>
-    <div class="wrap">
-      <div class="grid">
-        <div class="card" style="grid-column: span 6">
-          <h2>Create App User</h2>
-          <div class="muted">This creates a row in <code>public.users</code>. The Supabase Auth user must already exist.</div>
-          <div style="margin-top: 10px">
-            <label class="muted">Auth user id (uuid)</label>
-            <input id="id" placeholder="paste Supabase auth user UUID" />
+    <div class="wrap wide admin-wrap">
+      <main class="admin-page admin-users-page">
+        <section class="admin-hero">
+          <div class="admin-hero-copy">
+            <p class="admin-eyebrow">People & access</p>
+            <h1>Workspace users</h1>
+            <p>Create app profiles, assign roles, and manage who can access the Real Write workspace.</p>
           </div>
-          <div class="two" style="margin-top: 10px">
+          <div class="admin-hero-summary" aria-label="User summary">
+            <div><span>Total</span><strong id="userTotal">—</strong></div>
+            <div><span>Managers</span><strong id="managerTotal">—</strong></div>
+            <div><span>Writers</span><strong id="writerTotal">—</strong></div>
+          </div>
+        </section>
+
+        <section class="card admin-panel admin-create-user-panel">
+          <div class="admin-panel-head">
             <div>
-              <label class="muted">Email</label>
-              <input id="email" />
+              <p class="admin-section-kicker">Add someone</p>
+              <h2>Create app user</h2>
+              <p>Connect an existing Supabase Auth account to an app role. The authentication account must already exist.</p>
             </div>
-            <div>
-              <label class="muted">Role</label>
+            <span class="admin-panel-symbol material-symbols-outlined" aria-hidden="true">person_add</span>
+          </div>
+          <div class="admin-form-grid admin-user-form-grid">
+            <label class="admin-field admin-field-wide">
+              <span>Auth user ID (UUID)</span>
+              <input id="id" placeholder="Paste the Supabase Auth user UUID" />
+            </label>
+            <label class="admin-field">
+              <span>Full name</span>
+              <input id="name" placeholder="Full name" />
+            </label>
+            <label class="admin-field">
+              <span>Email</span>
+              <input id="email" type="email" placeholder="name@example.com" />
+            </label>
+            <label class="admin-field">
+              <span>Role</span>
               <select id="role">
-                <option value="admin">admin</option>
-                <option value="manager">manager</option>
-                <option value="writer">writer</option>
+                <option value="admin">Admin</option>
+                <option value="manager">Manager</option>
+                <option value="writer">Writer</option>
               </select>
+            </label>
+            <div class="admin-form-submit">
+              <button id="create" type="button"><span class="material-symbols-outlined" aria-hidden="true">add</span>Create user</button>
             </div>
           </div>
-          <div style="margin-top: 10px">
-            <label class="muted">Full name</label>
-            <input id="name" />
+          <div class="admin-message" id="msg"></div>
+        </section>
+
+        <section class="card admin-panel">
+          <div class="admin-panel-head">
+            <div>
+              <p class="admin-section-kicker">Directory</p>
+              <h2>All users</h2>
+              <p>Roles and account status stay readable across the full workspace width.</p>
+            </div>
+            <span class="admin-panel-symbol material-symbols-outlined" aria-hidden="true">manage_accounts</span>
           </div>
-          <div class="right" style="margin-top: 12px">
-            <button id="create">Create</button>
+          <div class="admin-table-shell">
+            <table class="mobile-stack-table admin-table admin-users-table">
+              <thead><tr><th>Unique ID</th><th>User</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
           </div>
-          <div class="muted" id="msg" style="margin-top: 10px"></div>
-        </div>
-        <div class="card" style="grid-column: span 6">
-          <h2>All Users</h2>
-          <table>
-            <thead><tr><th>Unique</th><th>Name</th><th>Role</th><th>Active</th><th></th></tr></thead>
-            <tbody id="rows"></tbody>
-          </table>
-        </div>
-      </div>
+        </section>
+      </main>
     </div>
     <script>
       (async function () {
@@ -73,13 +102,17 @@
         async function refresh() {
           APP.ui.tableSkeleton("rows", { rows: 7, cols: 5 });
           const users = await APP.apiFetch("/api/users");
+          const allUsers = users.users || [];
+          document.getElementById("userTotal").textContent = String(allUsers.length);
+          document.getElementById("managerTotal").textContent = String(allUsers.filter((u) => u.role === "manager").length);
+          document.getElementById("writerTotal").textContent = String(allUsers.filter((u) => u.role === "writer").length);
           document.getElementById("rows").innerHTML = (users.users || [])
             .map((u) => `<tr>
-              <td>${APP.escapeHtml(u.unique_id)}</td>
-              <td>${APP.escapeHtml(u.full_name)}<div class="muted">${APP.escapeHtml(u.email)}</div></td>
-              <td class="muted">${APP.escapeHtml(u.role)}</td>
-              <td>${u.is_active ? "<span class='badge b-approved'>active</span>" : "<span class='badge b-rejected'>inactive</span>"}</td>
-              <td class="right">
+              <td data-label="Unique ID"><span class="admin-id-chip">${APP.escapeHtml(u.unique_id)}</span></td>
+              <td data-label="User"><div class="admin-table-primary">${APP.escapeHtml(u.full_name)}</div><div class="muted">${APP.escapeHtml(u.email)}</div></td>
+              <td data-label="Role"><span class="admin-role-chip">${APP.escapeHtml(u.role)}</span></td>
+              <td data-label="Status">${u.is_active ? "<span class='badge b-approved'>active</span>" : "<span class='badge b-rejected'>inactive</span>"}</td>
+              <td class="right admin-action-cell" data-label="Actions">
                 <button class="secondary" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Activate"}</button>
                 ${u.role === "writer" ? `<button class="danger" data-delete="${u.id}" data-name="${APP.escapeHtml(u.full_name || u.email)}">Delete</button>` : ""}
               </td>

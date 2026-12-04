@@ -6,51 +6,61 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Project</title>
-    <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
   </head>
   <body>
     <div class="topbar" id="topbar"></div>
-    <div class="wrap wide">
-      <div class="grid">
-        <div class="card">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <div>
-              <h2 style="margin:0">Project</h2>
-              <div class="muted" id="pMeta" style="margin-top:6px"></div>
+    <div class="wrap wide admin-wrap">
+      <main class="admin-page admin-project-detail-page">
+        <section class="admin-hero admin-project-hero">
+          <div class="admin-hero-copy">
+            <p class="admin-eyebrow">Project oversight</p>
+            <div class="admin-title-line">
+              <h1 id="projectTitle">Project</h1>
+              <span class="admin-status" id="projectStatus">Loading</span>
             </div>
-            <div class="right" style="flex-wrap:wrap;">
-              <a href="/admin/projects.html"><button class="secondary" type="button">Back</button></a>
-            </div>
+            <p id="pMeta">Loading project details…</p>
           </div>
-        </div>
+          <div class="admin-hero-actions">
+            <a class="admin-action secondary" href="/admin/projects.html">
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+              All projects
+            </a>
+            <div class="admin-project-count"><span>Articles</span><strong id="articleCount">—</strong></div>
+          </div>
+        </section>
 
-        <div class="card">
-          <h2>Articles</h2>
-          <div class="two" style="margin: 10px 0 12px 0; align-items:end;">
+        <section class="card admin-panel">
+          <div class="admin-panel-head admin-panel-head-with-toolbar">
             <div>
-              <label class="muted">Search</label>
-              <input id="q" placeholder="Search by title or article ID..." />
+              <p class="admin-section-kicker">Editorial records</p>
+              <h2>Project articles</h2>
+              <p>Review every article, writer, status, payment state, and last update in this workspace.</p>
             </div>
-            <div class="right" style="justify-content:flex-end;">
-              <span class="pill">Project scoped</span>
+            <label class="admin-field admin-search-field">
+              <span>Search this project</span>
+              <input id="q" placeholder="Title or article ID..." />
+            </label>
+          </div>
+          <div class="admin-table-shell">
+            <table class="mobile-stack-table admin-table admin-articles-table">
+              <thead><tr><th>Article</th><th>Writer</th><th>Status</th><th>Payment</th><th>Updated</th><th>Actions</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="admin-panel-footer">
+            <div class="admin-message" id="msg"></div>
+            <div class="admin-pager">
+              <button class="secondary" id="prev">Previous</button>
+              <span class="muted" id="pageInfo"></span>
+              <button class="secondary" id="next">Next</button>
             </div>
           </div>
-
-          <table>
-            <thead><tr><th>Title</th><th>Writer</th><th>Status</th><th>Payment</th><th>Updated</th><th></th></tr></thead>
-            <tbody id="rows"></tbody>
-          </table>
-          <div class="right" style="margin-top: 12px">
-            <button class="secondary" id="prev">Previous</button>
-            <span class="muted" id="pageInfo"></span>
-            <button class="secondary" id="next">Next</button>
-          </div>
-          <div class="muted" id="msg" style="margin-top: 10px"></div>
-        </div>
-      </div>
+        </section>
+      </main>
     </div>
 
     <script>
@@ -98,8 +108,12 @@
           projects = out.projects || [];
           const p = projects.find((x) => x.id === projectId);
           if (!p) throw new Error("Project not found");
-          document.getElementById("pMeta").textContent = `${p.title} • ${p.status || "—"}`;
-          document.title = `ADMIN • Project • ${p.title}`;
+          document.getElementById("projectTitle").textContent = p.title || "Project";
+          const status = document.getElementById("projectStatus");
+          status.textContent = p.status || "unknown";
+          status.classList.toggle("is-active", p.status === "active");
+          document.getElementById("pMeta").textContent = `Created ${new Date(p.created_at).toLocaleString()} • Workspace ID ${p.id}`;
+          document.title = `Real Write • Admin • ${p.title}`;
         }
 
         async function renderRows(usersById, paymentsByArticleId, articles) {
@@ -113,18 +127,18 @@
                 ? `${paid ? "paid" : "pending"} • ₹${Number(p.amount || 0).toFixed(0)}`
                 : "—";
               return `<tr>
-                <td>
-                  <div style="font-weight:800">${APP.escapeHtml(a.title || "")}</div>
+                <td data-label="Article">
+                  <div class="admin-table-primary">${APP.escapeHtml(a.title || "")}</div>
                   <div class="muted">${APP.escapeHtml(a.unique_id || a.id)} • ${APP.escapeHtml(projectName.get(a.project_id) || "")}</div>
                 </td>
-                <td>
-                  <div style="font-weight:750">${APP.escapeHtml(u?.full_name || "—")}</div>
+                <td data-label="Writer">
+                  <div class="admin-table-primary">${APP.escapeHtml(u?.full_name || "—")}</div>
                   <div class="muted">${APP.escapeHtml(u?.email || "")}</div>
                 </td>
-                <td>${APP.badgeForStatus(a.status)}</td>
-                <td>${p ? (paid ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>") : "<span class='badge b-draft'>n/a</span>"}<div class="muted" style="margin-top:4px">${APP.escapeHtml(payText)}</div></td>
-                <td class="muted">${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleString())}</td>
-                <td class="right"><button class="danger" data-del="${a.id}">Delete</button></td>
+                <td data-label="Status">${APP.badgeForStatus(a.status)}</td>
+                <td data-label="Payment">${p ? (paid ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>") : "<span class='badge b-draft'>n/a</span>"}<div class="muted admin-table-subline">${APP.escapeHtml(payText)}</div></td>
+                <td class="muted" data-label="Updated">${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleString())}</td>
+                <td class="right" data-label="Actions"><button class="danger" data-del="${a.id}">Delete</button></td>
               </tr>`;
             })
             .join("");
@@ -158,6 +172,7 @@
 
           const out = await APP.apiFetch(`/api/articles/admin/list?${qs.toString()}`);
           total = out.total ?? total;
+          document.getElementById("articleCount").textContent = String(total ?? 0);
           const articles = out.articles || [];
           updatePager();
 
