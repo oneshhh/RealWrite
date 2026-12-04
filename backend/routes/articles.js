@@ -6,10 +6,20 @@ const { runAiCheck } = require("../services/aiCheck");
 const { runPlagiarismCheck } = require("../services/plagiarismCheck");
 const { notifyWriter } = require("../services/writerNotifications");
 const { createNotification } = require("../services/notifications");
+const { sendWriterNotificationEmail, renderEmailTemplate } = require("../services/emailNotifications");
 const { getManagerProjectIds, requireManagerProjectAccess } = require("../utils/projectAccess");
 
 const router = express.Router();
 const APP_NAME = process.env.APP_NAME || "Real Write";
+
+function getPublicAppUrl(req) {
+  const forwardedHost = String(req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim();
+  const host = forwardedHost.toLowerCase();
+  if (host && (host.endsWith(".vercel.app") || host.endsWith(".onrender.com"))) {
+    return `https://${forwardedHost}`;
+  }
+  return String(process.env.APP_URL || "").replace(/\/$/, "");
+}
 
 async function nextArticleUniqueId(db, projectId) {
   const prefix = `ART-${projectId}-`;
@@ -167,6 +177,19 @@ async function notifyRequestManagers(db, { article, request, actor }) {
         }).catch(() => null)
       )
   );
+}
+
+async function notifyProjectManagersByEmail(db, { article, project, actor, submittedAt, appUrl }) {
+  const managerIds = await getProjectManagerIds(db, article.project_id, null);
+  const recipients = managerIds.filter((id) => id && id !== actor.id);
+  if (!recipients.length) return;
+  const { data: managers, error } = await db.from("users").select("id,email").in("id", recipients);
+  if (error) throw new Error(error.message);
+  const dashboardUrl = `${appUrl}/manager/review.html?id=${encodeURIComponent(article.id)}`;
+  const details = [["Article", article.title], ["Writer", actor.full_name || "Writer"], ["Project", project.name || project.title || "Project"], ["Submitted", new Date(submittedAt).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: process.env.APP_TIMEZONE || "UTC" })]];
+  const html = renderEmailTemplate({ title: "New article submitted for review", intro: "A writer has submitted an article for your project review.", details, actionUrl: dashboardUrl, actionLabel: "Open dashboard to review it" });
+  const emails = (managers || []).map((manager) => manager.email).filter(Boolean);
+  if (emails.length) await sendWriterNotificationEmail({ to: emails, subject: `Real Write: ${article.title} submitted for review`, text: `${actor.full_name || "A writer"} submitted “${article.title}” for ${project.name || project.title || "your project"} on ${details[3][1]}. Open the dashboard to review it.`, html, meta: { templateParams: { headline: "New article submitted for review", message: "A writer has submitted an article for your project review.", article_title: article.title, writer_name: actor.full_name || "Writer", project_name: project.name || project.title || "Project", event_date: details[3][1], dashboard_url: dashboardUrl, button_label: "Open dashboard to review it" } } });
 }
 
 async function syncRequestArticleProgress(db, { request, writerId, articleId, articleStatus }) {
@@ -717,6 +740,12 @@ router.post("/:id/submit", authorizeRoles("writer"), async (req, res) => {
     await db.from("articles").update(patchChecks).eq("id", id);
   }
 
+  try {
+    await notifyProjectManagersByEmail(db, { article: updated, project, actor: req.auth.user, submittedAt: updated.submitted_at, appUrl: getPublicAppUrl(req) });
+  } catch (error) {
+    console.error("Could not prepare manager submission email:", error.message);
+  }
+
   if (updated.request_id) {
     try {
       const requestContext = await getRequestArticleContext(db, updated.request_id, updated.writer_id, updated.project_id);
@@ -883,11 +912,11 @@ router.post("/:id/review", authorizeRoles("manager"), async (req, res) => {
     } catch (_e) {}
   }
 
-  const { data: writer, error: writerErr } = await db
+  const [{ data: writer, error: writerErr }, { data: reviewedProject }] = await Promise.all([db
     .from("users")
     .select("id,email,full_name")
     .eq("id", updated.writer_id)
-    .maybeSingle();
+    .maybeSingle(), db.from("projects").select("name,title").eq("id", updated.project_id).maybeSingle()]);
   if (writerErr) return res.status(400).json({ error: writerErr.message });
 
   // Notify writer
@@ -903,7 +932,15 @@ router.post("/:id/review", authorizeRoles("manager"), async (req, res) => {
         ? `Your article "${updated.title}" was approved.`
         : `Your article "${updated.title}" was marked as ${action}. ${insertedComments.length ? `${insertedComments.length} inline comment${insertedComments.length === 1 ? "" : "s"} added. ` : ""}${manager_note ? "Note: " + manager_note : ""}`.trim(),
     payload: { article_id: updated.id, project_id: updated.project_id },
-    emailSubject: `${APP_NAME}: article ${action}`,
+    emailSubject: `${APP_NAME}: article ${action === "rework" ? "needs rework" : action}`,
+    emailHtml: renderEmailTemplate({
+      title: action === "approved" ? "Article approved" : action === "rework" ? "Article needs rework" : "Article rejected",
+      intro: action === "approved" ? `Your article “${updated.title}” was approved by ${req.auth.user.full_name || "your project manager"}.` : `Your article “${updated.title}” was marked as ${action} by ${req.auth.user.full_name || "your project manager"}.${manager_note ? ` Note: ${manager_note}` : ""}`,
+      details: [["Article", updated.title], ["Project", reviewedProject?.name || reviewedProject?.title || "Your project"], ["Reviewed", new Date(updated.reviewed_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: process.env.APP_TIMEZONE || "UTC" })]],
+      actionUrl: `${getPublicAppUrl(req)}/writer/editor.html?id=${encodeURIComponent(updated.id)}`,
+      actionLabel: "Open your dashboard"
+    }),
+    emailTemplateParams: { headline: action === "approved" ? "Article approved" : action === "rework" ? "Article needs rework" : "Article rejected", message: action === "approved" ? `Your article was approved by ${req.auth.user.full_name || "your project manager"}.` : `Your article was marked as ${action} by ${req.auth.user.full_name || "your project manager"}.${manager_note ? ` Note: ${manager_note}` : ""}`, article_title: updated.title, writer_name: writer?.full_name || "Writer", project_name: reviewedProject?.name || reviewedProject?.title || "Your project", event_date: new Date(updated.reviewed_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: process.env.APP_TIMEZONE || "UTC" }), dashboard_url: `${getPublicAppUrl(req)}/writer/editor.html?id=${encodeURIComponent(updated.id)}`, button_label: "Open your article" },
     emailText:
       action === "approved"
         ? `Your article "${updated.title}" was approved.`

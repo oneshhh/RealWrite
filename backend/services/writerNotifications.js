@@ -10,7 +10,8 @@ async function notifyWriter({
   payload,
   emailSubject,
   emailText,
-  emailHtml
+  emailHtml,
+  emailTemplateParams = {}
 }) {
   const notification = await createNotification({
     user_id: userId,
@@ -20,13 +21,13 @@ async function notifyWriter({
     payload: payload || null
   });
 
-  await sendWriterNotificationEmail({
+  try { await sendWriterNotificationEmail({
     to: email || null,
     subject: emailSubject || title,
     text: emailText || body,
     html: emailHtml || null,
-    meta: { notification_id: notification.id, user_id: userId, type, payload: payload || null }
-  });
+    meta: { notification_id: notification?.id || null, user_id: userId, type, payload: payload || null, templateParams: emailTemplateParams }
+  }); } catch (error) { console.error("Writer notification email failed:", error.message); }
 
   return notification;
 }
