@@ -532,6 +532,38 @@ async function getEditorialReviewInputs(db, article) {
   return { articleText: plainText(article.long_description), brief: plainText(brief) };
 }
 
+function isMissingEditorialReviewTable(error) {
+  const message = `${error?.message || ""} ${error?.details || ""}`.toLowerCase();
+  return message.includes("ai_editorial_reviews") && (
+    error?.code === "42P01" ||
+    error?.code === "PGRST205" ||
+    message.includes("does not exist") ||
+    message.includes("could not find the table") ||
+    message.includes("schema cache")
+  );
+}
+
+function respondEditorialReviewError(res, error, action) {
+  const code = String(error?.code || "").slice(0, 40);
+  const detail = String(error?.message || "Unknown error").slice(0, 240);
+  console.error(`[editorial-review] ${action} failed`, { code, detail });
+
+  if (isMissingEditorialReviewTable(error)) {
+    return res.status(503).json({
+      error: "The AI editorial review table is unavailable. Run backend/db/migrations/20261209_ai_editorial_reviews.sql against the app database. If the table already exists, reload the database API schema cache, then retry."
+    });
+  }
+
+  const status = Number(error?.status || 500);
+  if (status === 429 || status === 502 || status === 503) {
+    return res.status(status).json({ error: error.message || "The editorial review service is temporarily unavailable." });
+  }
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ error: error.message || "Could not complete the AI editorial review." });
+  }
+  return res.status(500).json({ error: "The AI editorial review could not be completed. Check the backend log for its error code." });
+}
+
 router.get("/:id/editorial-review", authorizeRoles("manager", "admin"), async (req, res) => {
   const db = getSupabaseAdmin();
   let article;
@@ -554,7 +586,7 @@ router.get("/:id/editorial-review", authorizeRoles("manager", "admin"), async (r
     const latest = data?.[0] || null;
     return res.json({ review: latest, outdated: Boolean(latest && latest.article_revision_hash !== currentHash), currentHash });
   } catch (error) {
-    return res.status(500).json({ error: "Could not load the saved editorial review." });
+    return respondEditorialReviewError(res, error, "load");
   }
 });
 
@@ -648,15 +680,14 @@ router.post("/:id/editorial-review", authorizeRoles("manager", "admin"), async (
     return res.json({ review: completed, cached: false });
   } catch (error) {
     if (pendingId) {
-      await db.from("ai_editorial_reviews").update({
+      const { error: updateError } = await db.from("ai_editorial_reviews").update({
         review_status: "failed",
         error_message: String(error.message || "Editorial review failed").slice(0, 500),
         completed_at: new Date().toISOString()
       }).eq("id", pendingId);
+      if (updateError) console.error("[editorial-review] failed to persist error state", { code: updateError.code || "", detail: String(updateError.message || "").slice(0, 240) });
     }
-    const status = error.status || 500;
-    if (status >= 500) return res.status(status).json({ error: error.status === 503 || error.status === 502 || error.status === 429 ? error.message : "Could not complete the AI editorial review. Please retry." });
-    return res.status(status).json({ error: error.message || "Could not complete the AI editorial review." });
+    return respondEditorialReviewError(res, error, "run");
   }
 });
 

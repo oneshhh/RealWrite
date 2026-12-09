@@ -237,6 +237,7 @@ create unique index if not exists ai_editorial_reviews_one_pending_idx
   where review_status = 'pending';
 alter table ai_editorial_reviews enable row level security;
 revoke all on table ai_editorial_reviews from anon, authenticated;
+notify pgrst, 'reload schema';
 create index if not exists idx_request_recipients_writer on project_request_recipients(writer_id, status);
 create index if not exists idx_payments_project on payments(project_id, created_at desc);
 create index if not exists idx_payments_writer on payments(writer_id, created_at desc);

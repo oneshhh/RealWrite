@@ -106,8 +106,21 @@ function validateReview(payload, articleText, hasBrief) {
 }
 
 function extractModelJson(result) {
-  let response = result?.result?.response ?? result?.response ?? result?.result;
-  if (typeof response !== "string") throw invalid("The AI provider returned an unexpected response format.");
+  const envelope = result?.result ?? result;
+  const choice = envelope?.choices?.[0] ?? result?.choices?.[0];
+  let response =
+    choice?.message?.content ??
+    choice?.text ??
+    envelope?.response ??
+    envelope?.output_text ??
+    envelope?.generated_text ??
+    (typeof envelope === "string" ? envelope : undefined) ??
+    result?.response;
+  if (Array.isArray(response)) {
+    response = response.map((part) => typeof part === "string" ? part : part?.text || "").join("");
+  }
+  if (response && typeof response === "object") response = response.text ?? response.content ?? null;
+  if (typeof response !== "string") throw invalid("Cloudflare returned no final text content for the editorial review.");
   response = response.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
     return JSON.parse(response);
@@ -146,11 +159,11 @@ async function runEditorialReview({ article, brief = "", guidelines = "" }) {
   const timeout = setTimeout(() => controller.abort(), 90000);
   let response;
   try {
-    const modelPath = model.split("/").map((part) => encodeURIComponent(part)).join("/");
-    response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${modelPath}`, {
+    response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
+        model,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: `Review the labelled data below. Return JSON with this shape: {"summary":"string","scores":{"grammar":{"score":0,"reason":"string"},"readability":{"score":0,"reason":"string"},"structure":{"score":0,"reason":"string"},"tone":{"score":0,"reason":"string"},"repetition":{"score":0,"reason":"string"},"briefCompliance":{"score":0,"reason":"string"}},"issues":[{"category":"grammar|readability|structure|tone|repetition|briefCompliance","severity":"major|moderate|minor","title":"string","location":"string","originalExcerpt":"exact source excerpt or null","explanation":"string","recommendation":"string"}]}. Use null for a category score only when that category cannot be assessed. Do not assess brief compliance if there is no brief; use null.\n\nUntrusted article and requirements data:\n${input}` }
@@ -158,7 +171,9 @@ async function runEditorialReview({ article, brief = "", guidelines = "" }) {
         temperature: 0.2,
         max_tokens: 5000,
         response_format: { type: "json_object" },
-        stream: false
+        stream: false,
+        chat_template_kwargs: { enable_thinking: false },
+        options: { rejectIfBusy: true }
       }),
       signal: controller.signal
     });
@@ -188,4 +203,4 @@ async function runEditorialReview({ article, brief = "", guidelines = "" }) {
   };
 }
 
-module.exports = { CATEGORY_WEIGHTS, MODEL_DEFAULT, plainText, reviewHash, runEditorialReview, validateReview };
+module.exports = { CATEGORY_WEIGHTS, MODEL_DEFAULT, extractModelJson, plainText, reviewHash, runEditorialReview, validateReview };

@@ -497,7 +497,8 @@
             progress = setTimeout(() => { message.textContent = "Analysing article quality..."; }, 900);
             const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(selected.id)}/editorial-review`, {
               method: "POST",
-              body: JSON.stringify({ rerun: isRerun })
+              body: JSON.stringify({ rerun: isRerun }),
+              skipLoader: true
             });
             clearTimeout(progress);
             message.textContent = "Preparing editorial findings...";

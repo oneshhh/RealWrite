@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { plainText, reviewHash, validateReview } = require("../services/editorialReview");
+const { extractModelJson, plainText, reviewHash, validateReview } = require("../services/editorialReview");
 
 function sampleReview() {
   return {
@@ -59,4 +59,19 @@ test("out-of-range category scores are rejected", () => {
   const invalid = sampleReview();
   invalid.scores.grammar.score = 101;
   assert.throws(() => validateReview(invalid, "Writers is ready.", true), /score outside the allowed range/i);
+});
+
+test("extracts JSON text from Cloudflare OpenAI-compatible chat responses", () => {
+  const parsed = extractModelJson({
+    choices: [{ message: { role: "assistant", content: JSON.stringify(sampleReview()) } }]
+  });
+  assert.equal(parsed.summary, sampleReview().summary);
+  assert.equal(parsed.issues.length, 2);
+});
+
+test("extracts text-part arrays from compatible chat responses", () => {
+  const parsed = extractModelJson({
+    choices: [{ message: { content: [{ type: "text", text: JSON.stringify(sampleReview()) }] } }]
+  });
+  assert.equal(parsed.summary, sampleReview().summary);
 });

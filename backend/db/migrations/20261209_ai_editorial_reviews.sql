@@ -29,3 +29,4 @@ create unique index if not exists ai_editorial_reviews_one_pending_idx
   where review_status = 'pending';
 alter table ai_editorial_reviews enable row level security;
 revoke all on table ai_editorial_reviews from anon, authenticated;
+notify pgrst, 'reload schema';
