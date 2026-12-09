@@ -3895,7 +3895,7 @@ button.planner-day {
 }
 
 .review-comments-panel,
-.writer-review-comments {
+.writer-editor-sidebar {
   position: sticky;
   top: 92px;
   max-height: calc(100vh - 116px);
@@ -4178,7 +4178,7 @@ button.planner-day {
   }
 
   .review-comments-panel,
-  .writer-review-comments {
+  .writer-editor-sidebar {
     position: static;
     max-height: none;
   }
@@ -5506,4 +5506,43 @@ button.planner-day {
   .manager-rating-options { grid-template-columns: repeat(5, minmax(38px, 1fr)); }
   .manager-rating-scale { align-items: flex-start; flex-direction: column; gap: 4px; }
   .editor-form-actions { align-items: stretch; }
+}
+
+/* Writer notes, compact editor tools, and self-review usage feedback */
+.writer-editor-sidebar { display: grid; gap: 12px; }
+.writer-notes-card { min-width: 0; padding: 15px; border: 1px solid rgba(5, 62, 46, .13); border-radius: 15px; background: #fff; }
+.writer-notes-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; color: #397a65; }
+.writer-notes-heading > .material-symbols-outlined { font-size: 23px; }
+.writer-notes-heading p { margin: 0; color: #638175; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.writer-notes-heading h3 { margin: 2px 0 0; color: #29483c; font-size: 16px; }
+.writer-notes-card textarea { box-sizing: border-box; width: 100%; min-height: 160px; resize: vertical; border-color: #dce8e2; background: #fbfdfc; line-height: 1.55; }
+.writer-notes-card > p { margin: 8px 0 0; color: #718479; font-size: 10px; line-height: 1.45; }
+.writer-self-review-button { border-color: #4384b5 !important; background: #4384b5 !important; color: #fff !important; box-shadow: none !important; transition: background-color .16s ease, border-color .16s ease !important; }
+.writer-self-review-button:hover:not(:disabled),
+.writer-self-review-button:focus-visible { border-color: #34729f !important; background: #34729f !important; box-shadow: none !important; filter: none !important; transform: none !important; }
+.writer-self-review-button:disabled { opacity: .68; box-shadow: none !important; }
+.writer-self-review-loading { display: flex; align-items: center; gap: 9px; margin: 11px 0; padding: 10px 12px; border: 1px solid #d9e8f3; border-radius: 10px; background: #f2f8fc; color: #3f627d; font-size: 12px; line-height: 1.45; }
+.writer-self-review-spinner { width: 15px; height: 15px; flex: 0 0 15px; border: 2px solid #d5e4ef; border-top-color: #4384b5; border-radius: 50%; animation: writer-self-review-spin .8s linear infinite; }
+@keyframes writer-self-review-spin { to { transform: rotate(360deg); } }
+.writer-self-review-limit { margin: 10px 0; padding: 11px 12px; border: 1px solid #d9e8df; border-radius: 10px; background: #f2faf5; color: #2d674d; font-size: 12px; font-weight: 650; line-height: 1.5; }
+.writer-review-document .ql-toolbar.ql-snow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 12px 12px 9px 9px; box-shadow: none; }
+.writer-review-document .ql-toolbar.ql-snow .ql-formats { display: inline-flex; align-items: center; gap: 2px; margin-right: 5px; }
+.writer-review-document .ql-toolbar.ql-snow button { display: inline-grid; width: 30px; height: 30px; place-items: center; padding: 5px; border-radius: 6px; background: transparent; box-shadow: none; transition: background-color .15s ease; }
+.writer-review-document .ql-toolbar.ql-snow button:hover,
+.writer-review-document .ql-toolbar.ql-snow button:focus-visible { background: #eaf3f8; box-shadow: none; filter: none; transform: none; }
+.writer-review-document .ql-toolbar.ql-snow button.ql-active { background: #e5f0f6; }
+.writer-review-document .ql-toolbar.ql-snow button svg { width: 18px; height: 18px; }
+.writer-review-document .editor-copy-btn,
+.writer-review-document .editor-download-btn { min-height: 38px; box-shadow: none; transition: background-color .15s ease, border-color .15s ease; }
+.writer-review-document .editor-copy-btn:hover,
+.writer-review-document .editor-copy-btn:focus-visible,
+.writer-review-document .editor-download-btn:hover,
+.writer-review-document .editor-download-btn:focus-visible { box-shadow: none; filter: none; transform: none; }
+.writer-review-document .editor-download-row { align-items: center; gap: 8px; }
+@media (max-width: 980px) {
+  .writer-editor-sidebar { position: static; max-height: none; overflow: visible; }
+}
+@media (max-width: 720px) {
+  .writer-review-document .ql-toolbar.ql-snow { gap: 3px; padding: 7px; }
+  .writer-review-document .ql-toolbar.ql-snow .ql-formats { margin-right: 2px; }
 }

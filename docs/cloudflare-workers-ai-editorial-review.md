@@ -16,7 +16,6 @@ CLOUDFLARE_API_TOKEN=your-workers-ai-token
 WORKERS_AI_MODEL=@cf/google/gemma-4-26b-a4b-it
 EDITORIAL_REVIEW_MAX_CHARS=150000
 WRITER_SELF_REVIEW_MAX_CHARS=50000
-WRITER_SELF_REVIEW_DAILY_LIMIT=10
 ```
 
 Do not put the API token in frontend code, source control, or client-side configuration. The app ignores Cloudflare credentials left in an older `.runtime-config.json` and removes those retired entries on startup where the file is writable. Move those values to the server environment.
@@ -31,7 +30,7 @@ The reviewer must click **Run AI Review**. Opening or refreshing the article onl
 
 The article text and its request brief are sent to Cloudflare only after the reviewer starts the analysis. The prompt asks for editorial issues and recommendations, not replacement writing. Output is validated, quoted excerpts must match the source exactly, and the weighted score is calculated by the backend. No plagiarism detection, AI-generated-content detection, or independent fact verification is performed by this feature.
 
-Writers can separately start **Self-Review** from the article editor. It checks only grammar, readability, structure, and repetition, does not require a brief, and does not fact-check or rewrite. Its score is advisory and submission remains available at every score. The report is stored separately and tied to the exact article text hash; identical text reuses the saved result. The default limit is 10 new writer scans per user per day, configurable with `WRITER_SELF_REVIEW_DAILY_LIMIT`. The default input limit is 50,000 characters, configurable with `WRITER_SELF_REVIEW_MAX_CHARS`. The manager can view the writer's report and independently run the full editorial review if useful.
+Writers can separately start **Self-Review** from the article editor. It checks only grammar, readability, structure, and repetition, does not require a brief, and does not fact-check or rewrite. Its score is advisory and submission remains available at every score. The report is stored separately and tied to the exact article text hash; identical text reuses the saved result. Each article permits at most two actual scans; identical text reuses a saved report without consuming another scan. The default input limit is 50,000 characters, configurable with `WRITER_SELF_REVIEW_MAX_CHARS`. The manager can view the writer's report and independently run the full editorial review if useful.
 
 The manager's 1–10 article rating is separate from both AI scores and is saved on the article with the manager and timestamp. It can be updated later and can serve as the source for future writer-profile averages.
 

@@ -33,6 +33,7 @@ Real Write follows an article from the initial assignment through submission, hu
 
 - View projects, assignments, deadlines, and article requests available to them.
 - Draft and submit articles using the built-in editor.
+- Keep private writing notes beside the article; notes autosave with the draft and are excluded from manager views and submissions.
 - Optionally run a manual AI Self-Review for grammar, readability, structure, and repetition before submission.
 - See an advisory score and issues with suggestions, without generated replacement text; the check never blocks submission.
 - Read reviewer comments and respond through revisions and resubmissions.
@@ -80,7 +81,7 @@ Run it against the same PostgreSQL database configured for Real Write. New insta
 
 ### Writer Self-Review and manager rating
 
-Writers can choose **Run Self-Review** beside **Submit for Review**. It checks only grammar, readability, structure, and repetition, then returns an advisory score out of 10 with a short summary and up to eight issues. It does not assess facts or brief compliance and never provides rewritten sentences. It runs only on request, saves a report for the exact draft text, and reuses that report if the same text is checked again. Editing the text marks the saved report as outdated. A daily usage limit can be configured, and neither that limit nor a low score blocks submission.
+Writers can choose **Run Self-Review** beside **Submit for Review**. It checks only grammar, readability, structure, and repetition, then returns an advisory score out of 10 with a short summary and up to eight issues. It does not assess facts or brief compliance and never provides rewritten sentences. It runs only on request, saves a report for the exact draft text, and reuses that report if the same text is checked again. Each article allows at most two scans; after that, the writer is advised to submit it to the manager for further review. A low score never blocks submission.
 
 Managers can view the writer's saved self-review in the article review panel and can still run the separate full AI Editorial Review when needed. The manager also has a separate editable 1–10 article rating: 1 is **Poor**, 5 is **Needs improvement**, and 10 is **Perfect**. This human rating is stored on the article for future writer-profile averages; it is not derived from the AI score.
 
@@ -254,7 +255,6 @@ WORKERS_AI_MODEL
 EDITORIAL_REVIEW_MAX_CHARS
 EDITORIAL_REVIEW_DAILY_LIMIT
 WRITER_SELF_REVIEW_MAX_CHARS
-WRITER_SELF_REVIEW_DAILY_LIMIT
 DEPLOY_TOKEN
 ```
 

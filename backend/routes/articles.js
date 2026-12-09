@@ -5,7 +5,7 @@ const { buildArticleUniqueId } = require("../utils/uniqueId");
 const { runAiCheck } = require("../services/aiCheck");
 const { runPlagiarismCheck } = require("../services/plagiarismCheck");
 const { plainText, reviewHash, runEditorialReview } = require("../services/editorialReview");
-const { PROMPT_VERSION: WRITER_SELF_REVIEW_PROMPT_VERSION, runWriterSelfReview, selfReviewHash } = require("../services/writerSelfReview");
+const { MAX_ARTICLE_CHARS: WRITER_SELF_REVIEW_MAX_CHARS, PROMPT_VERSION: WRITER_SELF_REVIEW_PROMPT_VERSION, runWriterSelfReview, selfReviewHash } = require("../services/writerSelfReview");
 const { notifyWriter } = require("../services/writerNotifications");
 const { createNotification } = require("../services/notifications");
 const { sendWriterNotificationEmail, renderEmailTemplate } = require("../services/emailNotifications");
@@ -82,6 +82,14 @@ async function requireArticleAccess(db, articleId, user) {
   return article;
 }
 
+function withoutWriterNotes(article) {
+  if (!article || typeof article !== "object") return article;
+  const safeArticle = { ...article };
+  delete safeArticle.writer_notes;
+  delete safeArticle.writer_self_review_runs;
+  return safeArticle;
+}
+
 function normalizeReviewComment(raw, index) {
   const start = Number(raw?.anchor_start);
   const length = Number(raw?.anchor_length);
@@ -148,7 +156,7 @@ async function getProjectManagerIds(db, projectId, createdBy) {
 async function attachWriters(db, articles) {
   const rows = Array.isArray(articles) ? articles : [];
   const writerIds = Array.from(new Set(rows.map((article) => article?.writer_id).filter(Boolean)));
-  if (!writerIds.length) return rows.map((article) => ({ ...article, writer: null }));
+  if (!writerIds.length) return rows.map((article) => ({ ...withoutWriterNotes(article), writer: null }));
 
   const { data: users, error } = await db
     .from("users")
@@ -158,7 +166,7 @@ async function attachWriters(db, articles) {
 
   const usersById = new Map((users || []).map((user) => [user.id, user]));
   return rows.map((article) => ({
-    ...article,
+    ...withoutWriterNotes(article),
     writer: usersById.get(article.writer_id) || null
   }));
 }
@@ -282,7 +290,7 @@ router.get("/", async (req, res) => {
   if (usePaging) q = q.range(rangeFrom, rangeTo);
   const { data, error, count } = await q;
   if (error) return res.status(400).json({ error: error.message });
-  return res.json({ articles: data, total: count ?? null, limit: usePaging ? limit : null, offset: usePaging ? rangeFrom : null });
+  return res.json({ articles: (data || []).map(withoutWriterNotes), total: count ?? null, limit: usePaging ? limit : null, offset: usePaging ? rangeFrom : null });
 });
 
 router.get("/stats/me", authorizeRoles("writer"), async (req, res) => {
@@ -692,16 +700,25 @@ router.post("/:id/editorial-review", authorizeRoles("manager", "admin"), async (
   }
 });
 
-function respondWriterSelfReviewError(res, error, action) {
+function respondWriterSelfReviewError(res, error, action, runsUsed = 0) {
   const message = `${error?.message || ""} ${error?.details || ""}`.toLowerCase();
   if (message.includes("ai_writer_self_reviews") && ["42P01", "PGRST205"].includes(error?.code)) {
     return res.status(503).json({ error: "Writer Self-Review is not enabled in the database yet. Apply backend/db/migrations/20261209_writer_self_review_and_manager_ratings.sql." });
   }
+  if ((message.includes("reserve_writer_self_review_attempt") || message.includes("writer_self_review_runs")) && ["42883", "PGRST202", "PGRST204", "42703"].includes(error?.code)) {
+    return res.status(503).json({ error: "Writer Self-Review database updates are missing. Apply backend/db/migrations/20261209_writer_self_review_and_manager_ratings.sql, then reload the database API schema." });
+  }
   const status = Number(error?.status || 500);
-  if ([429, 502, 503].includes(status)) return res.status(status).json({ error: error.message || "The Self-Review service is temporarily unavailable. You can still submit your article." });
+  if ([429, 502, 503].includes(status)) {
+    const attemptNote = runsUsed ? `Self-Review scan ${runsUsed} of 2 was used. ` : "";
+    const nextStep = runsUsed >= 2 ? "Both scans for this article have been used. Submit it to your manager for further review." : "You can keep editing or submit your article.";
+    return res.status(status).json({ error: `${attemptNote}${error.message || "The Self-Review service is temporarily unavailable."} ${nextStep}` });
+  }
   if (status >= 400 && status < 500) return res.status(status).json({ error: error.message || "Could not complete Self-Review." });
   console.error(`[writer-self-review] ${action} failed`, { code: String(error?.code || "").slice(0, 40), detail: String(error?.message || "Unknown error").slice(0, 240) });
-  return res.status(500).json({ error: "Self-Review could not be completed. You can continue writing or submit the article." });
+  const attemptNote = runsUsed ? `Self-Review scan ${runsUsed} of 2 was used. ` : "";
+  const nextStep = runsUsed >= 2 ? "Both scans have been used. Submit the article to your manager for further review." : "You can continue writing or submit the article.";
+  return res.status(500).json({ error: `${attemptNote}Self-Review could not be completed. ${nextStep}` });
 }
 
 router.get("/:id/self-review", authorizeRoles("writer", "manager", "admin"), async (req, res) => {
@@ -718,7 +735,13 @@ router.get("/:id/self-review", authorizeRoles("writer", "manager", "admin"), asy
       .limit(1);
     if (error) throw error;
     const review = data?.[0] || null;
-    return res.json({ review, outdated: Boolean(review && review.article_revision_hash !== currentHash), currentHash });
+    const result = { review, outdated: Boolean(review && review.article_revision_hash !== currentHash), currentHash };
+    if (req.auth.user.role === "writer") {
+      const runsUsed = Number(article.writer_self_review_runs || 0);
+      result.attemptsUsed = runsUsed;
+      result.remainingScans = Math.max(0, 2 - runsUsed);
+    }
+    return res.json(result);
   } catch (error) {
     return respondWriterSelfReviewError(res, error, "load");
   }
@@ -727,10 +750,13 @@ router.get("/:id/self-review", authorizeRoles("writer", "manager", "admin"), asy
 router.post("/:id/self-review", authorizeRoles("writer"), async (req, res) => {
   const db = getSupabaseAdmin();
   let pendingId = null;
+  let attemptsUsed = 0;
   try {
     const article = await requireArticleAccess(db, req.params.id, req.auth.user);
     if (!["draft", "rework"].includes(article.status)) return res.status(409).json({ error: "Self-Review is available while the article is a draft or being revised." });
     const articleText = plainText(article.long_description);
+    if (!articleText) return res.status(400).json({ error: "Write some article text before running Self-Review." });
+    if (articleText.length > WRITER_SELF_REVIEW_MAX_CHARS) return res.status(413).json({ error: `This article is too long for Self-Review (${WRITER_SELF_REVIEW_MAX_CHARS.toLocaleString()} character limit). No text was truncated.` });
     const hash = selfReviewHash(articleText);
     const model = String(process.env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it").trim();
     const { data: cached, error: cacheError } = await db.from("ai_writer_self_reviews")
@@ -743,35 +769,38 @@ router.post("/:id/self-review", authorizeRoles("writer"), async (req, res) => {
       .order("created_at", { ascending: false })
       .limit(1);
     if (cacheError) throw cacheError;
-    if (cached?.[0]) return res.json({ review: cached[0], cached: true });
+    if (cached?.[0]) {
+      const attemptsUsed = Number(article.writer_self_review_runs || 0);
+      return res.json({ review: cached[0], cached: true, attemptsUsed, remainingScans: Math.max(0, 2 - attemptsUsed) });
+    }
 
-    const dailyLimit = Math.max(1, Number(process.env.WRITER_SELF_REVIEW_DAILY_LIMIT || 10));
-    const dayStart = new Date();
-    dayStart.setUTCHours(0, 0, 0, 0);
-    const { count, error: countError } = await db.from("ai_writer_self_reviews")
-      .select("id", { count: "exact", head: true })
-      .eq("writer_id", req.auth.user.id)
-      .gte("created_at", dayStart.toISOString())
-      .in("review_status", ["pending", "completed"]);
-    if (countError) throw countError;
-    if (Number(count || 0) >= dailyLimit) return res.status(429).json({ error: `Daily Self-Review limit reached (${dailyLimit}). You can still continue writing and submit your article.` });
+    if (!String(process.env.CLOUDFLARE_ACCOUNT_ID || "").trim() || !String(process.env.CLOUDFLARE_API_TOKEN || "").trim()) {
+      const error = new Error("Cloudflare Workers AI is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to the server environment.");
+      error.status = 503;
+      throw error;
+    }
 
     const { data: project, error: projectError } = await db.from("projects").select("organization_id").eq("id", article.project_id).single();
     if (projectError) throw projectError;
-    const { data: pending, error: insertError } = await db.from("ai_writer_self_reviews").insert({
-      organization_id: project?.organization_id || null,
-      article_id: article.id,
-      writer_id: req.auth.user.id,
-      article_revision_hash: hash,
-      model_identifier: model,
-      prompt_version: WRITER_SELF_REVIEW_PROMPT_VERSION,
-      review_status: "pending"
-    }).select("id").single();
-    if (insertError) {
-      if (insertError.code === "23505") return res.status(409).json({ error: "Self-Review for this draft is already running." });
-      throw insertError;
+    const { data: reservationRows, error: reserveError } = await db.rpc("reserve_writer_self_review_attempt", {
+      p_article_id: article.id,
+      p_writer_id: req.auth.user.id,
+      p_article_revision_hash: hash,
+      p_model_identifier: model,
+      p_prompt_version: WRITER_SELF_REVIEW_PROMPT_VERSION,
+      p_organization_id: project?.organization_id || null
+    });
+    if (reserveError) {
+      if (reserveError.code === "23505") return res.status(409).json({ error: "Self-Review for this draft is already running." });
+      if (["42501", "22023"].includes(reserveError.code)) return res.status(409).json({ error: reserveError.message || "This article is no longer available for Self-Review." });
+      throw reserveError;
     }
-    pendingId = pending.id;
+    const reservation = Array.isArray(reservationRows) ? reservationRows[0] : reservationRows;
+    attemptsUsed = Number(reservation?.runs_used || 0);
+    if (!reservation?.allowed) {
+      return res.status(429).json({ error: "Both Self-Review scans for this article have been used. Submit it to your manager for further review.", attemptsUsed, remainingScans: 0 });
+    }
+    pendingId = reservation.review_id;
 
     const review = await runWriterSelfReview(article);
     const { data: completed, error: saveError } = await db.from("ai_writer_self_reviews").update({
@@ -788,7 +817,7 @@ router.post("/:id/self-review", authorizeRoles("writer"), async (req, res) => {
       .select("id,article_id,writer_id,article_revision_hash,model_identifier,prompt_version,overall_score,category_scores,summary,issues,review_status,created_at,completed_at")
       .single();
     if (saveError) throw saveError;
-    return res.json({ review: completed, cached: false });
+    return res.json({ review: completed, cached: false, attemptsUsed, remainingScans: Math.max(0, 2 - attemptsUsed) });
   } catch (error) {
     if (pendingId) {
       const { error: updateError } = await db.from("ai_writer_self_reviews").update({
@@ -798,7 +827,7 @@ router.post("/:id/self-review", authorizeRoles("writer"), async (req, res) => {
       }).eq("id", pendingId);
       if (updateError) console.error("[writer-self-review] failed to persist error state", { code: updateError.code || "", detail: String(updateError.message || "").slice(0, 240) });
     }
-    return respondWriterSelfReviewError(res, error, "run");
+    return respondWriterSelfReviewError(res, error, "run", attemptsUsed);
   }
 });
 
@@ -819,7 +848,7 @@ router.patch("/:id/rating", authorizeRoles("manager", "admin"), async (req, res)
     manager_rated_at: new Date().toISOString()
   }).eq("id", article.id).select("*").single();
   if (error) return res.status(400).json({ error: error.message });
-  return res.json({ article: data });
+  return res.json({ article: withoutWriterNotes(data) });
 });
 
 router.get("/:id/review-comments", authorizeRoles("writer", "manager", "admin"), async (req, res) => {
@@ -969,19 +998,21 @@ router.post("/", authorizeRoles("writer"), async (req, res) => {
 
 router.patch("/:id", authorizeRoles("writer"), async (req, res) => {
   const { id } = req.params;
-  const { title, short_description, long_description, article_type, seo_tags, review_comment_anchors } = req.body || {};
+  const { title, short_description, long_description, article_type, seo_tags, writer_notes, review_comment_anchors } = req.body || {};
 
   const db = getSupabaseAdmin();
   const { data: article, error: getErr } = await db.from("articles").select("*").eq("id", id).single();
   if (getErr) return res.status(400).json({ error: getErr.message });
   if (article.writer_id !== req.auth.user.id) return res.status(403).json({ error: "Forbidden" });
   if (!["draft", "rework"].includes(article.status)) return res.status(400).json({ error: "Cannot edit in this status" });
+  if (writer_notes !== undefined && String(writer_notes || "").length > 20000) return res.status(413).json({ error: "Writer notes are limited to 20,000 characters." });
 
   const patch = {
     title: title ?? article.title,
     short_description: short_description ?? article.short_description,
     long_description: long_description ?? article.long_description,
     article_type: article_type ?? article.article_type,
+    writer_notes: writer_notes === undefined ? article.writer_notes : String(writer_notes || ""),
     seo_tags: seo_tags === undefined ? article.seo_tags : Array.isArray(seo_tags) ? seo_tags : null
   };
 
@@ -1250,7 +1281,7 @@ router.post("/:id/review", authorizeRoles("manager", "admin"), async (req, res) 
         : `Your article "${updated.title}" was marked as ${action}.${insertedComments.length ? ` ${insertedComments.length} inline comment${insertedComments.length === 1 ? "" : "s"} added.` : ""}${manager_note ? ` Note: ${manager_note}` : ""}`
   });
 
-  return res.json({ article: updated, comments: insertedComments });
+  return res.json({ article: withoutWriterNotes(updated), comments: insertedComments });
 });
 
 // internal route (optional): re-run checks
@@ -1274,11 +1305,11 @@ router.post("/:id/checks", authorizeRoles("manager", "admin"), async (req, res) 
   if (project.plagiarism_check_enabled) patch.plagiarism_score = await runPlagiarismCheck(article);
   if (!Object.keys(patch).length) {
     // Nothing to do (checks disabled). Return current article as-is.
-    return res.json({ article });
+    return res.json({ article: withoutWriterNotes(article) });
   }
   const { data: updated, error } = await db.from("articles").update(patch).eq("id", id).select("*").single();
   if (error) return res.status(400).json({ error: error.message });
-  return res.json({ article: updated });
+  return res.json({ article: withoutWriterNotes(updated) });
 });
 
 module.exports = router;
