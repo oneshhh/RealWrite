@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Manager • Review</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261209-manager-rating-2" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261209-approval-rating-dialog-1" />
     <link href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css" rel="stylesheet" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
@@ -145,27 +145,6 @@
             </aside>
           </div>
 
-          <section class="manager-rating-card" aria-labelledby="managerRatingHeading">
-            <div class="manager-rating-head">
-              <div><span class="review-ai-kicker">Human editorial assessment</span><h2 id="managerRatingHeading">Article rating</h2></div>
-              <span class="manager-rating-current" id="managerRatingCurrent">Not rated</span>
-            </div>
-            <p class="muted">Rate the article from 1 to 10. This manager rating is stored separately from the writer's AI Self-Review.</p>
-            <div class="manager-rating-options" id="managerRatingOptions" role="radiogroup" aria-label="Manager article rating">
-              <label><input type="radio" name="managerRating" value="1" /><span>1</span></label>
-              <label><input type="radio" name="managerRating" value="2" /><span>2</span></label>
-              <label><input type="radio" name="managerRating" value="3" /><span>3</span></label>
-              <label><input type="radio" name="managerRating" value="4" /><span>4</span></label>
-              <label><input type="radio" name="managerRating" value="5" /><span>5</span></label>
-              <label><input type="radio" name="managerRating" value="6" /><span>6</span></label>
-              <label><input type="radio" name="managerRating" value="7" /><span>7</span></label>
-              <label><input type="radio" name="managerRating" value="8" /><span>8</span></label>
-              <label><input type="radio" name="managerRating" value="9" /><span>9</span></label>
-              <label><input type="radio" name="managerRating" value="10" /><span>10</span></label>
-            </div>
-            <div class="manager-rating-scale"><span><strong>1</strong> Poor</span><span><strong>5</strong> Needs improvement</span><span><strong>10</strong> Perfect</span></div>
-            <div class="manager-rating-actions"><button class="secondary" id="saveManagerRating" type="button">Save rating</button><span class="muted" id="managerRatingMessage" role="status" aria-live="polite"></span></div>
-          </section>
           <div class="review-note-block">
             <label class="muted">Remark (visible to writer)</label>
             <textarea id="note"></textarea>
@@ -181,6 +160,32 @@
         </div>
       </main>
     </div>
+    <dialog class="manager-approve-dialog" id="approveRatingDialog" aria-labelledby="approveRatingHeading">
+      <section class="manager-rating-card" aria-labelledby="approveRatingHeading">
+        <div class="manager-rating-head">
+          <div><span class="review-ai-kicker">Approval assessment</span><h2 id="approveRatingHeading">Rate this article</h2></div>
+        </div>
+        <p class="muted">Choose a rating from 1 to 10. The rating and approval will be saved together.</p>
+        <div class="manager-rating-options" id="managerRatingOptions" role="radiogroup" aria-label="Manager article rating">
+          <label><input type="radio" name="managerRating" value="1" /><span>1</span></label>
+          <label><input type="radio" name="managerRating" value="2" /><span>2</span></label>
+          <label><input type="radio" name="managerRating" value="3" /><span>3</span></label>
+          <label><input type="radio" name="managerRating" value="4" /><span>4</span></label>
+          <label><input type="radio" name="managerRating" value="5" /><span>5</span></label>
+          <label><input type="radio" name="managerRating" value="6" /><span>6</span></label>
+          <label><input type="radio" name="managerRating" value="7" /><span>7</span></label>
+          <label><input type="radio" name="managerRating" value="8" /><span>8</span></label>
+          <label><input type="radio" name="managerRating" value="9" /><span>9</span></label>
+          <label><input type="radio" name="managerRating" value="10" /><span>10</span></label>
+        </div>
+        <div class="manager-rating-scale"><span><strong>1</strong> Poor</span><span><strong>5</strong> Needs improvement</span><span><strong>10</strong> Perfect</span></div>
+        <p class="manager-approve-message" id="approveRatingMessage" role="status" aria-live="polite"></p>
+        <div class="manager-rating-actions">
+          <button class="secondary" id="cancelApproveRating" type="button">Cancel</button>
+          <button id="saveAndApprove" type="button" disabled>Save and approve</button>
+        </div>
+      </section>
+    </dialog>
     <script>
       (async function () {
         const user = await APP.requireRole("manager", "admin");
@@ -588,42 +593,29 @@
           renderReviewComments();
         }
 
-        function renderManagerRating(rating, ratedAt) {
-          const value = Number(rating) || null;
+        function openApproveRatingDialog() {
+          if (!selected || selected.status !== "submitted") return;
+          const savedRating = Number(selected.manager_rating) || 0;
           document.querySelectorAll('input[name="managerRating"]').forEach((input) => {
-            input.checked = Number(input.value) === value;
+            input.checked = Number(input.value) === savedRating;
           });
-          document.getElementById("managerRatingCurrent").textContent = value ? `Saved: ${value}/10` : "Not rated";
-          document.getElementById("managerRatingMessage").textContent = ratedAt ? `Last updated ${new Date(ratedAt).toLocaleString()}.` : "";
-          document.getElementById("saveManagerRating").textContent = value ? "Update rating" : "Save rating";
-          document.getElementById("saveManagerRating").disabled = selected?.status === "draft" || !value;
+          document.getElementById("approveRatingMessage").textContent = "";
+          document.getElementById("saveAndApprove").disabled = !savedRating;
+          document.getElementById("approveRatingDialog").showModal();
         }
 
-        async function saveManagerRating() {
+        async function saveAndApprove() {
           const input = document.querySelector('input[name="managerRating"]:checked');
+          const button = document.getElementById("saveAndApprove");
+          const message = document.getElementById("approveRatingMessage");
           if (!selected || !input) {
-            document.getElementById("managerRatingMessage").textContent = "Choose a rating from 1 to 10 first.";
+            message.textContent = "Choose a rating from 1 to 10 before approving.";
             return;
           }
-          const button = document.getElementById("saveManagerRating");
-          const message = document.getElementById("managerRatingMessage");
           button.disabled = true;
-          message.textContent = "Saving rating...";
-          try {
-            const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(selected.id)}/rating`, {
-              method: "PATCH",
-              body: JSON.stringify({ rating: Number(input.value) }),
-              skipLoader: true
-            });
-            selected = { ...selected, ...out.article };
-            renderManagerRating(selected.manager_rating, selected.manager_rated_at);
-            message.textContent = `Saved ${selected.manager_rating}/10. You can update this rating later.`;
-          } catch (error) {
-            message.textContent = error.message || "Could not save this rating.";
-            button.disabled = false;
-          }
+          message.textContent = "Saving the rating and approving the article...";
+          await act("approved", Number(input.value));
         }
-
         async function loadWriterSelfReview(articleId) {
           const panel = document.getElementById("writerSelfReviewPanel");
           panel.classList.add("hidden");
@@ -678,7 +670,6 @@
           if (!isSameArticle) document.getElementById("note").value = "";
           document.getElementById("aiScore").innerHTML = APP.checkBadge(a.ai_score);
           document.getElementById("plagScore").innerHTML = APP.checkBadge(a.plagiarism_score);
-          renderManagerRating(a.manager_rating, a.manager_rated_at);
           setReviewActionsEnabled(a.status === "submitted");
           document.getElementById("runEditorialReview").disabled = a.status !== "submitted";
           msg(a.status === "submitted" ? "" : "This article is not currently submitted for review.");
@@ -749,7 +740,7 @@
           }
         }
 
-        async function act(action) {
+        async function act(action, rating = null) {
           msg("");
           if (!selected) return;
           try {
@@ -764,6 +755,7 @@
                   method: "POST",
                   body: JSON.stringify({
                     action,
+                    rating: action === "approved" ? rating : undefined,
                     manager_note: document.getElementById("note").value,
                     comments: action === "rework" ? draftComments.map(({ anchor_start, anchor_length, selected_text, prefix_text, suffix_text, comment_text }) => ({
                       anchor_start,
@@ -778,15 +770,23 @@
             });
             window.location.href = "/manager/review.html";
           } catch (e) {
-            msg(e.message || String(e));
+            if (action === "approved") {
+              document.getElementById("approveRatingMessage").textContent = e.message || "Could not approve this article.";
+              document.getElementById("saveAndApprove").disabled = false;
+            } else {
+              msg(e.message || String(e));
+            }
           }
         }
 
-        document.getElementById("saveManagerRating").onclick = saveManagerRating;
+        document.getElementById("saveAndApprove").onclick = saveAndApprove;
+        document.getElementById("cancelApproveRating").onclick = () => {
+          document.getElementById("approveRatingDialog").close();
+        };
         document.querySelectorAll('input[name="managerRating"]').forEach((input) => {
           input.addEventListener("change", () => {
-            document.getElementById("managerRatingMessage").textContent = "Unsaved rating selection.";
-            document.getElementById("saveManagerRating").disabled = selected?.status === "draft";
+            document.getElementById("approveRatingMessage").textContent = "";
+            document.getElementById("saveAndApprove").disabled = false;
           });
         });
         document.getElementById("runChecks").onclick = async () => {
@@ -808,7 +808,7 @@
         };
         document.getElementById("runEditorialReview").onclick = runEditorialReview;
 
-        document.getElementById("approve").onclick = () => act("approved");
+        document.getElementById("approve").onclick = openApproveRatingDialog;
         document.getElementById("reject").onclick = () => act("rejected");
         document.getElementById("rework").onclick = () => act("rework");
         document.getElementById("copyReviewLong").onclick = copyLongDescription;

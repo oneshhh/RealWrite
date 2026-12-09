@@ -1100,8 +1100,12 @@ router.post("/:id/submit", authorizeRoles("writer"), async (req, res) => {
 
 router.post("/:id/review", authorizeRoles("manager", "admin"), async (req, res) => {
   const { id } = req.params;
-  const { action, manager_note, comments } = req.body || {};
+  const { action, manager_note, comments, rating } = req.body || {};
   if (!["approved", "rejected", "rework"].includes(action)) return res.status(400).json({ error: "Invalid action" });
+  const approvalRating = Number(rating);
+  if (action === "approved" && (!Number.isInteger(approvalRating) || approvalRating < 1 || approvalRating > 10)) {
+    return res.status(400).json({ error: "Choose a manager rating from 1 to 10 before approving." });
+  }
 
   const db = getSupabaseAdmin();
   const { data: article, error: getErr } = await db.from("articles").select("*").eq("id", id).single();
@@ -1152,13 +1156,20 @@ router.post("/:id/review", authorizeRoles("manager", "admin"), async (req, res) 
     }
   }
 
+  const reviewedAt = new Date().toISOString();
+  const reviewPatch = {
+    status: action,
+    manager_note: action === "approved" ? null : manager_note || null,
+    reviewed_at: reviewedAt
+  };
+  if (action === "approved") {
+    reviewPatch.manager_rating = approvalRating;
+    reviewPatch.manager_rated_by = req.auth.user.id;
+    reviewPatch.manager_rated_at = reviewedAt;
+  }
   const { data: updated, error } = await db
     .from("articles")
-    .update({
-      status: action,
-      manager_note: action === "approved" ? null : manager_note || null,
-      reviewed_at: new Date().toISOString()
-    })
+    .update(reviewPatch)
     .eq("id", id)
     .select("*")
     .single();

@@ -38,7 +38,7 @@ Real Write follows an article from the initial assignment through submission, hu
 - See an advisory score and issues with suggestions, without generated replacement text; the check never blocks submission.
 - Read reviewer comments and respond through revisions and resubmissions.
 - Use workspace messaging and calendar features to coordinate work.
-- Track submission and payment history.
+- Track submission and payment history, including monthly paid and pending trends with date-range filters.
 
 ## New: AI Editorial Review
 
@@ -83,7 +83,7 @@ Run it against the same PostgreSQL database configured for Real Write. New insta
 
 Writers can choose **Run Self-Review** beside **Submit for Review**. It checks only grammar, readability, structure, and repetition, then returns an advisory score out of 10 with a short summary and up to eight issues. It does not assess facts or brief compliance and never provides rewritten sentences. It runs only on request, saves a report for the exact draft text, and reuses that report if the same text is checked again. Each article allows at most two scans; after that, the writer is advised to submit it to the manager for further review. A low score never blocks submission.
 
-Managers can view the writer's saved self-review in the article review panel and can still run the separate full AI Editorial Review when needed. The manager also has a separate editable 1–10 article rating: 1 is **Poor**, 5 is **Needs improvement**, and 10 is **Perfect**. This human rating is stored on the article for future writer-profile averages; it is not derived from the AI score.
+Managers can view the writer's saved self-review in the article review panel and can still run the separate full AI Editorial Review when needed. When a manager clicks **Approve**, a centered dialog asks for an article rating from 1 to 10: 1 is **Poor**, 5 is **Needs improvement**, and 10 is **Perfect**. **Save and approve** records the human rating and approves the article together. This rating is stored for future writer-profile averages; it is not derived from the AI score.
 
 Existing databases need `backend/db/migrations/20261209_writer_self_review_and_manager_ratings.sql` for the Self-Review history table and manager rating columns. New databases include both in `backend/db/schema.sql`.
 
@@ -133,7 +133,7 @@ Managers can open submitted drafts, read the full article, add inline feedback, 
 
 ### Payments
 
-Real Write tracks paid and pending balances, payment counts, and project payment trends.
+Real Write tracks paid and pending balances and payment counts. Managers can view project payment trends, and writers can review their own monthly paid and pending totals across a selected date range.
 
 ![Payments overview with totals and trend chart](docs/screenshots/payments-overview.png)
 

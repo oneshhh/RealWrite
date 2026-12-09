@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Writer • Earnings</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261006-writer-earnings-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261209-writer-earnings-trend-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
@@ -16,7 +16,7 @@
     <div class="wrap wide">
       <div class="grid">
         <div class="card">
-          <h2 id="summaryMonthHeading">This Month</h2>
+          <h2 id="summaryMonthHeading">Last 6 Months</h2>
           <div class="row">
             <div class="stat">
               <div class="pill dot green">Paid</div>
@@ -31,22 +31,38 @@
               <div class="n" id="nApprovedTotal">0</div>
             </div>
           </div>
-          <div class="muted" style="margin-top: 8px">Totals follow the month selected in payment history.</div>
+          <div class="muted" style="margin-top: 8px">Totals follow the selected date range.</div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin:0">Payment Trend</h2>
+              <div class="muted" style="margin-top:6px">See paid and pending totals by month. Paid amounts show what you have received.</div>
+            </div>
+            <div class="right" style="gap:10px;align-items:center;">
+              <span class="pill dot green">Paid</span>
+              <span class="pill dot amber">Pending</span>
+            </div>
+          </div>
+          <div class="writer-earnings-range" aria-label="Payment date range">
+            <label><span class="muted">From</span><input id="from" type="date" /></label>
+            <label><span class="muted">To</span><input id="to" type="date" /></label>
+            <button class="secondary" id="apply" type="button">Apply</button>
+            <button class="secondary" id="thisMonth" type="button">This month</button>
+            <button class="secondary" id="clear" type="button">Reset</button>
+          </div>
+          <div id="trendEmpty" class="muted" style="margin-top:14px;display:none;">No payments match the selected date range.</div>
+          <svg id="paymentTrend" viewBox="0 0 860 280" role="img" aria-label="Monthly paid and pending payment trend" style="width:100%;height:auto;margin-top:14px;display:block;"></svg>
         </div>
 
         <div class="card">
           <div class="writer-payment-history-head">
             <div>
               <h2>Payment History</h2>
-              <p class="muted">Browse your own paid and pending payments month by month.</p>
+              <p class="muted">Your payment records for the selected date range.</p>
             </div>
-            <div class="writer-payment-month-filter" aria-label="Payment month filter">
-              <button class="secondary writer-payment-month-arrow" id="prevMonth" type="button" aria-label="Previous month">←</button>
-              <span class="pill writer-payment-month-label" id="monthLabel">This month</span>
-              <button class="secondary writer-payment-month-arrow" id="nextMonth" type="button" aria-label="Next month">→</button>
-              <button class="secondary" id="apply" type="button">Apply</button>
-              <button class="secondary" id="clear" type="button">Reset</button>
-            </div>
+            <span class="pill writer-payment-month-label" id="monthLabel">Last 6 months</span>
           </div>
           <table class="mobile-stack-table payment-history-table">
             <thead>
@@ -91,12 +107,23 @@
         const pageSize = 20;
         let offset = 0;
         let total = null;
-        let currentMonth = new Date();
         const requestedPaymentId = new URLSearchParams(window.location.search).get("payment");
+        const fromInput = document.getElementById("from");
+        const toInput = document.getElementById("to");
+        const money = (value) => `₹${Number(value || 0).toFixed(0)}`;
+        const dateInputValue = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
-        function setMonth(date) {
-          currentMonth = new Date(date.getFullYear(), date.getMonth(), 1);
-          const label = currentMonth.toLocaleString(undefined, { month: "long", year: "numeric" });
+        function setDateRange(from, to) {
+          fromInput.value = dateInputValue(from);
+          toInput.value = dateInputValue(to);
+          updateRangeLabels();
+        }
+
+        function updateRangeLabels() {
+          const from = fromInput.value ? new Date(`${fromInput.value}T00:00:00.000Z`) : null;
+          const to = toInput.value ? new Date(`${toInput.value}T00:00:00.000Z`) : null;
+          const format = (date) => date ? date.toLocaleDateString(undefined, { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "Any date";
+          const label = `${format(from)} – ${format(to)}`;
           document.getElementById("monthLabel").textContent = label;
           document.getElementById("summaryMonthHeading").textContent = label;
         }
@@ -107,18 +134,63 @@
             query.set("limit", String(pageSize));
             query.set("offset", String(offset));
           }
-          const from = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1, 0, 0, 0, 0);
-          const to = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1, 0, 0, 0, 0);
-          query.set("from", from.toISOString());
-          query.set("to", to.toISOString());
+          if (fromInput.value) query.set("from", new Date(`${fromInput.value}T00:00:00.000Z`).toISOString());
+          if (toInput.value) {
+            const exclusiveTo = new Date(`${toInput.value}T00:00:00.000Z`);
+            exclusiveTo.setUTCDate(exclusiveTo.getUTCDate() + 1);
+            query.set("to", exclusiveTo.toISOString());
+          }
           return query;
         }
 
         async function refreshSummary() {
           const out = await APP.apiFetch(`/api/payments/stats?${buildQuery({ includePaging: false }).toString()}`);
-          document.getElementById("nPaidMonth").textContent = `₹${Number(out.paid_amount || 0).toFixed(0)}`;
-          document.getElementById("nPendingMonth").textContent = `₹${Number(out.pending_amount || 0).toFixed(0)}`;
+          document.getElementById("nPaidMonth").textContent = money(out.paid_amount || 0);
+          document.getElementById("nPendingMonth").textContent = money(out.pending_amount || 0);
           document.getElementById("nApprovedTotal").textContent = String(out.payments_count || 0);
+        }
+
+        const formatMonth = (month) => {
+          const [year, mm] = String(month || "").split("-");
+          return new Date(Number(year), Number(mm || 1) - 1, 1).toLocaleString(undefined, { month: "short", year: "numeric" });
+        };
+
+        function renderTrend(months) {
+          const svg = document.getElementById("paymentTrend");
+          const empty = document.getElementById("trendEmpty");
+          const rows = months || [];
+          if (!rows.length || rows.every((row) => Number(row.total_amount || 0) === 0)) {
+            svg.innerHTML = "";
+            empty.style.display = "block";
+            return;
+          }
+          empty.style.display = "none";
+          const width = 860;
+          const height = 280;
+          const padX = 58;
+          const padY = 28;
+          const graphW = width - padX * 2;
+          const graphH = height - padY * 2 - 22;
+          const maxValue = Math.max(...rows.map((row) => Math.max(Number(row.paid_amount || 0), Number(row.pending_amount || 0))), 1);
+          const xAt = (index) => padX + (rows.length === 1 ? graphW / 2 : (graphW / (rows.length - 1)) * index);
+          const yAt = (value) => padY + graphH - (Number(value || 0) / maxValue) * graphH;
+          const paidPoints = rows.map((row, index) => `${xAt(index)},${yAt(row.paid_amount)}`).join(" ");
+          const pendingPoints = rows.map((row, index) => `${xAt(index)},${yAt(row.pending_amount)}`).join(" ");
+          const grid = Array.from({ length: 5 }).map((_, index) => {
+            const value = (maxValue / 4) * index;
+            const y = yAt(value);
+            return `<line x1="${padX}" y1="${y}" x2="${width - padX}" y2="${y}" stroke="rgba(53,44,40,0.12)" stroke-width="1" /><text x="${padX - 10}" y="${y + 4}" text-anchor="end" fill="rgba(91,77,70,0.82)" font-size="11">${money(value)}</text>`;
+          });
+          const labelStep = rows.length > 12 ? Math.ceil(rows.length / 12) : 1;
+          const xLabels = rows.map((row, index) => index % labelStep === 0 || index === rows.length - 1
+            ? `<text x="${xAt(index)}" y="${height - 8}" text-anchor="middle" fill="rgba(91,77,70,0.82)" font-size="11">${APP.escapeHtml(formatMonth(row.month))}</text>` : "");
+          const dots = (key, color, label) => rows.map((row, index) => `<circle cx="${xAt(index)}" cy="${yAt(row[key])}" r="4" fill="${color}"><title>${formatMonth(row.month)} · ${label}: ${money(row[key])}</title></circle>`).join("");
+          svg.innerHTML = `<rect x="0" y="0" width="${width}" height="${height}" rx="24" fill="rgba(251,248,245,0.85)"></rect>${grid.join("")}<polyline fill="none" stroke="#476459" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${paidPoints}"></polyline><polyline fill="none" stroke="#c18a2d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${pendingPoints}"></polyline>${dots("paid_amount", "#476459", "Paid")}${dots("pending_amount", "#c18a2d", "Pending")}${xLabels.join("")}`;
+        }
+
+        async function refreshTrend() {
+          const out = await APP.apiFetch(`/api/payments/stats/monthly?${buildQuery({ includePaging: false }).toString()}`);
+          renderTrend(out.months || []);
         }
 
         function renderRows(rows) {
@@ -176,7 +248,7 @@
 
         async function refreshAll() {
           msg("");
-          await Promise.all([refreshSummary(), loadPage()]);
+          await Promise.all([refreshSummary(), refreshTrend(), loadPage()]);
         }
 
         try {
@@ -190,30 +262,32 @@
           };
 
           document.getElementById("apply").onclick = async () => {
+            if (fromInput.value && toInput.value && fromInput.value > toInput.value) {
+              msg("Choose a start date on or before the end date.");
+              return;
+            }
+            updateRangeLabels();
             offset = 0;
             await refreshAll();
           };
           document.getElementById("clear").onclick = async () => {
-            setMonth(new Date());
+            const now = new Date();
+            setDateRange(new Date(now.getFullYear(), now.getMonth() - 5, 1), now);
             offset = 0;
             await refreshAll();
           };
-          document.getElementById("prevMonth").onclick = async () => {
-            const date = new Date(currentMonth);
-            date.setMonth(date.getMonth() - 1);
-            setMonth(date);
-            offset = 0;
-            await refreshAll();
-          };
-          document.getElementById("nextMonth").onclick = async () => {
-            const date = new Date(currentMonth);
-            date.setMonth(date.getMonth() + 1);
-            setMonth(date);
+          document.getElementById("thisMonth").onclick = async () => {
+            const now = new Date();
+            setDateRange(new Date(now.getFullYear(), now.getMonth(), 1), now);
             offset = 0;
             await refreshAll();
           };
 
-          setMonth(new Date());
+          const now = new Date();
+          const maxDate = dateInputValue(now);
+          fromInput.max = maxDate;
+          toInput.max = maxDate;
+          setDateRange(new Date(now.getFullYear(), now.getMonth() - 5, 1), now);
           await refreshAll();
         } catch (e) {
           msg(e.message || String(e));

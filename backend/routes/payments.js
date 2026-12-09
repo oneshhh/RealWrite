@@ -33,7 +33,10 @@ function normalizeIso(input) {
 function buildMonthlyBuckets({ fromIso, toIso }) {
   const now = new Date();
   const fallbackStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1, 0, 0, 0));
-  const safeEnd = toIso ? new Date(toIso) : new Date();
+  const rawEnd = toIso ? new Date(toIso) : new Date();
+  // Date filters use an exclusive upper bound; keep the chart's final bucket
+  // in the month containing the last included instant.
+  const safeEnd = toIso ? new Date(rawEnd.getTime() - 1) : rawEnd;
   const safeStart = fromIso ? new Date(fromIso) : fallbackStart;
   const start = new Date(Date.UTC(safeStart.getUTCFullYear(), safeStart.getUTCMonth(), 1, 0, 0, 0));
   const end = new Date(Date.UTC(safeEnd.getUTCFullYear(), safeEnd.getUTCMonth(), 1, 0, 0, 0));
