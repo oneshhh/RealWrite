@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Manager • Review</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-review-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261209-manager-rating-1" />
     <link href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css" rel="stylesheet" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
@@ -112,6 +112,15 @@
                 <div id="editorialReviewResults" class="hidden"></div>
                 <p class="review-ai-disclaimer">AI-generated suggestions are advisory and may contain inaccuracies. The original article has not been modified. Final editorial decisions remain with the reviewer.</p>
               </section>
+              <section class="manager-writer-self-review hidden" id="writerSelfReviewPanel" aria-labelledby="writerSelfReviewHeading">
+                <div class="manager-writer-self-review-head">
+                  <div><span class="review-ai-kicker">Writer's optional check</span><h3 id="writerSelfReviewHeading">Self-Review</h3></div>
+                  <span class="manager-writer-self-review-score hidden" id="managerWriterSelfReviewScore"></span>
+                </div>
+                <p class="review-ai-outdated hidden" id="managerWriterSelfReviewStale">This report is for an earlier draft version.</p>
+                <p class="manager-writer-self-review-summary" id="managerWriterSelfReviewSummary"></p>
+                <div class="manager-writer-self-review-issues" id="managerWriterSelfReviewIssues"></div>
+              </section>
               <div class="review-comments-heading">
                 <div>
                   <div class="review-comments-kicker">Inline feedback</div>
@@ -136,6 +145,27 @@
             </aside>
           </div>
 
+          <section class="manager-rating-card" aria-labelledby="managerRatingHeading">
+            <div class="manager-rating-head">
+              <div><span class="review-ai-kicker">Human editorial assessment</span><h2 id="managerRatingHeading">Article rating</h2></div>
+              <span class="manager-rating-current" id="managerRatingCurrent">Not rated</span>
+            </div>
+            <p class="muted">Rate the article from 1 to 10. This manager rating is stored separately from the writer's AI Self-Review.</p>
+            <div class="manager-rating-options" id="managerRatingOptions" role="radiogroup" aria-label="Manager article rating">
+              <label><input type="radio" name="managerRating" value="1" /><span>1</span></label>
+              <label><input type="radio" name="managerRating" value="2" /><span>2</span></label>
+              <label><input type="radio" name="managerRating" value="3" /><span>3</span></label>
+              <label><input type="radio" name="managerRating" value="4" /><span>4</span></label>
+              <label><input type="radio" name="managerRating" value="5" /><span>5</span></label>
+              <label><input type="radio" name="managerRating" value="6" /><span>6</span></label>
+              <label><input type="radio" name="managerRating" value="7" /><span>7</span></label>
+              <label><input type="radio" name="managerRating" value="8" /><span>8</span></label>
+              <label><input type="radio" name="managerRating" value="9" /><span>9</span></label>
+              <label><input type="radio" name="managerRating" value="10" /><span>10</span></label>
+            </div>
+            <div class="manager-rating-scale"><span><strong>1</strong> Poor</span><span><strong>5</strong> Needs improvement</span><span><strong>10</strong> Perfect</span></div>
+            <div class="manager-rating-actions"><button class="secondary" id="saveManagerRating" type="button">Save rating</button><span class="muted" id="managerRatingMessage" role="status" aria-live="polite"></span></div>
+          </section>
           <div class="review-note-block">
             <label class="muted">Remark (visible to writer)</label>
             <textarea id="note"></textarea>
@@ -434,7 +464,7 @@
             return `<div class="review-ai-category"><div><strong>${APP.escapeHtml(label)}</strong><span>${value}/100</span></div><div class="review-ai-bar"><span style="width:${value}%"></span></div><p>${APP.escapeHtml(entry.reason || "")}</p></div>`;
           }).join("");
           const issueHtml = issues.map((issue) => `<details class="review-ai-issue review-ai-${APP.escapeHtml(issue.severity)}">
-            <summary><span class="review-ai-severity">${APP.escapeHtml(editorialSeverityLabels[issue.severity] || issue.severity)}</span><strong>${APP.escapeHtml(issue.title)}</strong><span class="review-ai-issue-category">${APP.escapeHtml(editorialCategoryLabels[issue.category] || issue.category)}</span></summary>
+            <summary><span class="review-ai-severity">${APP.escapeHtml(editorialSeverityLabels[issue.severity] || issue.severity)}</span><span class="review-ai-issue-heading"><strong>${APP.escapeHtml(issue.title)}</strong><span class="review-ai-issue-category">${APP.escapeHtml(editorialCategoryLabels[issue.category] || issue.category)}</span></span><span class="review-ai-issue-toggle" aria-hidden="true"></span></summary>
             <div class="review-ai-issue-body">
               ${issue.originalExcerpt ? `<blockquote>${APP.escapeHtml(issue.originalExcerpt)}</blockquote>` : ""}
               <p><strong>Location:</strong> ${APP.escapeHtml(issue.location || "Article-wide")}</p>
@@ -447,19 +477,17 @@
             <div><span class="review-ai-kicker">Advisory quality score</span><h3>${APP.escapeHtml(editorialScoreClass(score))}</h3><p>${APP.escapeHtml(review.editorial_summary || "")}</p><div class="review-ai-counts"><span class="major">${counts.major} major</span><span class="moderate">${counts.moderate} moderate</span><span class="minor">${counts.minor} minor</span><span>${issues.length} total</span></div></div>
           </div>
           <div class="review-ai-categories">${scoreHtml}</div>
-          <div class="review-ai-filters"><label>Severity <select id="editorialSeverityFilter"><option value="all">All severities</option><option value="major">Major</option><option value="moderate">Moderate</option><option value="minor">Minor</option></select></label><label>Category <select id="editorialCategoryFilter"><option value="all">All categories</option>${Object.entries(editorialCategoryLabels).map(([key,label])=>`<option value="${key}">${APP.escapeHtml(label)}</option>`).join("")}</select></label></div>
           <div class="review-ai-issues" id="editorialIssueList">${issueHtml || `<div class="review-ai-no-issues">No meaningful editorial issues were identified.</div>`}</div>
           <div class="review-ai-footer">Generated ${APP.escapeHtml(new Date(review.completed_at || review.created_at).toLocaleString())} · Model ${APP.escapeHtml(review.model_identifier || "Workers AI")}</div>`;
           target.classList.remove("hidden");
-          const filterIssues = () => {
-            const severity = document.getElementById("editorialSeverityFilter").value;
-            const category = document.getElementById("editorialCategoryFilter").value;
-            for (const card of target.querySelectorAll(".review-ai-issue")) {
-              card.classList.toggle("hidden", (severity !== "all" && !card.classList.contains(`review-ai-${severity}`)) || (category !== "all" && card.querySelector(".review-ai-issue-category").textContent !== editorialCategoryLabels[category]));
-            }
-          };
-          target.querySelector("#editorialSeverityFilter").onchange = filterIssues;
-          target.querySelector("#editorialCategoryFilter").onchange = filterIssues;
+          for (const card of target.querySelectorAll(".review-ai-issue")) {
+            card.addEventListener("toggle", () => {
+              if (!card.open) return;
+              for (const other of target.querySelectorAll(".review-ai-issue")) {
+                if (other !== card) other.open = false;
+              }
+            });
+          }
           document.getElementById("runEditorialReview").textContent = "Re-run AI Review";
         }
 
@@ -560,6 +588,71 @@
           renderReviewComments();
         }
 
+        function renderManagerRating(rating, ratedAt) {
+          const value = Number(rating) || null;
+          document.querySelectorAll('input[name="managerRating"]').forEach((input) => {
+            input.checked = Number(input.value) === value;
+          });
+          document.getElementById("managerRatingCurrent").textContent = value ? `Saved: ${value}/10` : "Not rated";
+          document.getElementById("managerRatingMessage").textContent = ratedAt ? `Last updated ${new Date(ratedAt).toLocaleString()}.` : "";
+          document.getElementById("saveManagerRating").textContent = value ? "Update rating" : "Save rating";
+          document.getElementById("saveManagerRating").disabled = selected?.status === "draft" || !value;
+        }
+
+        async function saveManagerRating() {
+          const input = document.querySelector('input[name="managerRating"]:checked');
+          if (!selected || !input) {
+            document.getElementById("managerRatingMessage").textContent = "Choose a rating from 1 to 10 first.";
+            return;
+          }
+          const button = document.getElementById("saveManagerRating");
+          const message = document.getElementById("managerRatingMessage");
+          button.disabled = true;
+          message.textContent = "Saving rating...";
+          try {
+            const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(selected.id)}/rating`, {
+              method: "PATCH",
+              body: JSON.stringify({ rating: Number(input.value) }),
+              skipLoader: true
+            });
+            selected = { ...selected, ...out.article };
+            renderManagerRating(selected.manager_rating, selected.manager_rated_at);
+            message.textContent = `Saved ${selected.manager_rating}/10. You can update this rating later.`;
+          } catch (error) {
+            message.textContent = error.message || "Could not save this rating.";
+            button.disabled = false;
+          }
+        }
+
+        async function loadWriterSelfReview(articleId) {
+          const panel = document.getElementById("writerSelfReviewPanel");
+          panel.classList.add("hidden");
+          try {
+            const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(articleId)}/self-review`, { skipLoader: true });
+            if (selected?.id !== articleId || !out.review) return;
+            const review = out.review;
+            const score = Number(review.overall_score);
+            document.getElementById("managerWriterSelfReviewScore").textContent = `${score.toFixed(1)}/10`;
+            document.getElementById("managerWriterSelfReviewScore").classList.remove("hidden");
+            document.getElementById("managerWriterSelfReviewSummary").textContent = review.summary || "";
+            const categoryLabels = { grammar: "Grammar", readability: "Readability", structure: "Structure", repetition: "Repetition" };
+            const categoryHtml = Object.entries(categoryLabels).map(([key, label]) => {
+              const entry = review.category_scores?.[key] || {};
+              return `<span class="manager-writer-self-review-category"><strong>${APP.escapeHtml(label)}</strong> ${Math.max(0, Math.min(100, Number(entry.score) || 0))}/100</span>`;
+            }).join("");
+            const issueHtml = (Array.isArray(review.issues) ? review.issues : []).map((issue) => `
+              <article class="manager-writer-self-review-issue">
+                <strong>${APP.escapeHtml(issue.title)}</strong><span>${APP.escapeHtml(issue.location)}</span>
+                <p>${APP.escapeHtml(issue.explanation)}</p><p><b>Suggestion:</b> ${APP.escapeHtml(issue.recommendation)}</p>
+              </article>`).join("") || `<p class="muted">No notable issues were identified.</p>`;
+            document.getElementById("managerWriterSelfReviewIssues").innerHTML = `<div class="manager-writer-self-review-categories">${categoryHtml}</div><div class="manager-writer-self-review-issue-list">${issueHtml}</div><p class="manager-writer-self-review-meta">Generated ${APP.escapeHtml(new Date(review.completed_at || review.created_at).toLocaleString())}. This is advisory writer feedback.</p>`;
+            document.getElementById("managerWriterSelfReviewStale").classList.toggle("hidden", !out.outdated);
+            panel.classList.remove("hidden");
+          } catch (_error) {
+            panel.classList.add("hidden");
+          }
+        }
+
         async function open(a) {
           hideSelectionAction();
           const isSameArticle = selected?.id === a.id;
@@ -585,11 +678,13 @@
           if (!isSameArticle) document.getElementById("note").value = "";
           document.getElementById("aiScore").innerHTML = APP.checkBadge(a.ai_score);
           document.getElementById("plagScore").innerHTML = APP.checkBadge(a.plagiarism_score);
+          renderManagerRating(a.manager_rating, a.manager_rated_at);
           setReviewActionsEnabled(a.status === "submitted");
           document.getElementById("runEditorialReview").disabled = a.status !== "submitted";
           msg(a.status === "submitted" ? "" : "This article is not currently submitted for review.");
           await loadReviewComments(a.id);
           await loadEditorialReview(a.id);
+          await loadWriterSelfReview(a.id);
         }
 
         const filenameFromDisposition = (header, fallback) => {
@@ -687,6 +782,13 @@
           }
         }
 
+        document.getElementById("saveManagerRating").onclick = saveManagerRating;
+        document.querySelectorAll('input[name="managerRating"]').forEach((input) => {
+          input.addEventListener("change", () => {
+            document.getElementById("managerRatingMessage").textContent = "Unsaved rating selection.";
+            document.getElementById("saveManagerRating").disabled = selected?.status === "draft";
+          });
+        });
         document.getElementById("runChecks").onclick = async () => {
           msg("");
           if (!selected) return;

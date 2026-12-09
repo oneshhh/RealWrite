@@ -5,6 +5,7 @@ const { buildArticleUniqueId } = require("../utils/uniqueId");
 const { runAiCheck } = require("../services/aiCheck");
 const { runPlagiarismCheck } = require("../services/plagiarismCheck");
 const { plainText, reviewHash, runEditorialReview } = require("../services/editorialReview");
+const { PROMPT_VERSION: WRITER_SELF_REVIEW_PROMPT_VERSION, runWriterSelfReview, selfReviewHash } = require("../services/writerSelfReview");
 const { notifyWriter } = require("../services/writerNotifications");
 const { createNotification } = require("../services/notifications");
 const { sendWriterNotificationEmail, renderEmailTemplate } = require("../services/emailNotifications");
@@ -689,6 +690,136 @@ router.post("/:id/editorial-review", authorizeRoles("manager", "admin"), async (
     }
     return respondEditorialReviewError(res, error, "run");
   }
+});
+
+function respondWriterSelfReviewError(res, error, action) {
+  const message = `${error?.message || ""} ${error?.details || ""}`.toLowerCase();
+  if (message.includes("ai_writer_self_reviews") && ["42P01", "PGRST205"].includes(error?.code)) {
+    return res.status(503).json({ error: "Writer Self-Review is not enabled in the database yet. Apply backend/db/migrations/20261209_writer_self_review_and_manager_ratings.sql." });
+  }
+  const status = Number(error?.status || 500);
+  if ([429, 502, 503].includes(status)) return res.status(status).json({ error: error.message || "The Self-Review service is temporarily unavailable. You can still submit your article." });
+  if (status >= 400 && status < 500) return res.status(status).json({ error: error.message || "Could not complete Self-Review." });
+  console.error(`[writer-self-review] ${action} failed`, { code: String(error?.code || "").slice(0, 40), detail: String(error?.message || "Unknown error").slice(0, 240) });
+  return res.status(500).json({ error: "Self-Review could not be completed. You can continue writing or submit the article." });
+}
+
+router.get("/:id/self-review", authorizeRoles("writer", "manager", "admin"), async (req, res) => {
+  const db = getSupabaseAdmin();
+  let article;
+  try {
+    article = await requireArticleAccess(db, req.params.id, req.auth.user);
+    const currentHash = selfReviewHash(plainText(article.long_description));
+    const { data, error } = await db.from("ai_writer_self_reviews")
+      .select("id,article_id,writer_id,article_revision_hash,model_identifier,prompt_version,overall_score,category_scores,summary,issues,review_status,created_at,completed_at")
+      .eq("article_id", article.id)
+      .eq("review_status", "completed")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    const review = data?.[0] || null;
+    return res.json({ review, outdated: Boolean(review && review.article_revision_hash !== currentHash), currentHash });
+  } catch (error) {
+    return respondWriterSelfReviewError(res, error, "load");
+  }
+});
+
+router.post("/:id/self-review", authorizeRoles("writer"), async (req, res) => {
+  const db = getSupabaseAdmin();
+  let pendingId = null;
+  try {
+    const article = await requireArticleAccess(db, req.params.id, req.auth.user);
+    if (!["draft", "rework"].includes(article.status)) return res.status(409).json({ error: "Self-Review is available while the article is a draft or being revised." });
+    const articleText = plainText(article.long_description);
+    const hash = selfReviewHash(articleText);
+    const model = String(process.env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it").trim();
+    const { data: cached, error: cacheError } = await db.from("ai_writer_self_reviews")
+      .select("id,article_id,writer_id,article_revision_hash,model_identifier,prompt_version,overall_score,category_scores,summary,issues,review_status,created_at,completed_at")
+      .eq("article_id", article.id)
+      .eq("article_revision_hash", hash)
+      .eq("model_identifier", model)
+      .eq("prompt_version", WRITER_SELF_REVIEW_PROMPT_VERSION)
+      .eq("review_status", "completed")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (cacheError) throw cacheError;
+    if (cached?.[0]) return res.json({ review: cached[0], cached: true });
+
+    const dailyLimit = Math.max(1, Number(process.env.WRITER_SELF_REVIEW_DAILY_LIMIT || 10));
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const { count, error: countError } = await db.from("ai_writer_self_reviews")
+      .select("id", { count: "exact", head: true })
+      .eq("writer_id", req.auth.user.id)
+      .gte("created_at", dayStart.toISOString())
+      .in("review_status", ["pending", "completed"]);
+    if (countError) throw countError;
+    if (Number(count || 0) >= dailyLimit) return res.status(429).json({ error: `Daily Self-Review limit reached (${dailyLimit}). You can still continue writing and submit your article.` });
+
+    const { data: project, error: projectError } = await db.from("projects").select("organization_id").eq("id", article.project_id).single();
+    if (projectError) throw projectError;
+    const { data: pending, error: insertError } = await db.from("ai_writer_self_reviews").insert({
+      organization_id: project?.organization_id || null,
+      article_id: article.id,
+      writer_id: req.auth.user.id,
+      article_revision_hash: hash,
+      model_identifier: model,
+      prompt_version: WRITER_SELF_REVIEW_PROMPT_VERSION,
+      review_status: "pending"
+    }).select("id").single();
+    if (insertError) {
+      if (insertError.code === "23505") return res.status(409).json({ error: "Self-Review for this draft is already running." });
+      throw insertError;
+    }
+    pendingId = pending.id;
+
+    const review = await runWriterSelfReview(article);
+    const { data: completed, error: saveError } = await db.from("ai_writer_self_reviews").update({
+      overall_score: review.overallScore,
+      category_scores: review.scores,
+      summary: review.summary,
+      issues: review.issues,
+      model_identifier: review.model,
+      prompt_version: review.promptVersion,
+      token_usage: review.tokenUsage,
+      review_status: "completed",
+      completed_at: new Date().toISOString()
+    }).eq("id", pendingId)
+      .select("id,article_id,writer_id,article_revision_hash,model_identifier,prompt_version,overall_score,category_scores,summary,issues,review_status,created_at,completed_at")
+      .single();
+    if (saveError) throw saveError;
+    return res.json({ review: completed, cached: false });
+  } catch (error) {
+    if (pendingId) {
+      const { error: updateError } = await db.from("ai_writer_self_reviews").update({
+        review_status: "failed",
+        error_message: String(error.message || "Self-Review failed").slice(0, 500),
+        completed_at: new Date().toISOString()
+      }).eq("id", pendingId);
+      if (updateError) console.error("[writer-self-review] failed to persist error state", { code: updateError.code || "", detail: String(updateError.message || "").slice(0, 240) });
+    }
+    return respondWriterSelfReviewError(res, error, "run");
+  }
+});
+
+router.patch("/:id/rating", authorizeRoles("manager", "admin"), async (req, res) => {
+  const rating = Number(req.body?.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 10) return res.status(400).json({ error: "Choose a manager rating from 1 to 10." });
+  const db = getSupabaseAdmin();
+  let article;
+  try {
+    article = await requireArticleAccess(db, req.params.id, req.auth.user);
+  } catch (error) {
+    return res.status(error.status || 400).json({ error: error.message || "Could not load article." });
+  }
+  if (article.status === "draft") return res.status(409).json({ error: "A manager rating can be recorded after the article is submitted." });
+  const { data, error } = await db.from("articles").update({
+    manager_rating: rating,
+    manager_rated_by: req.auth.user.id,
+    manager_rated_at: new Date().toISOString()
+  }).eq("id", article.id).select("*").single();
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ article: data });
 });
 
 router.get("/:id/review-comments", authorizeRoles("writer", "manager", "admin"), async (req, res) => {

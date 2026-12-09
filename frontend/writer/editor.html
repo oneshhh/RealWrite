@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Writer • Editor</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261007-inline-comments-2" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261209-writer-self-review-1" />
     <link rel="stylesheet" href="/assets/writer-refresh.css?v=ui-20261006-writer-2" />
     <link href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css" rel="stylesheet" />
     <script src="/shared/config.js"></script>
@@ -113,8 +113,22 @@
           <div class="right editor-form-actions" style="margin-top: 12px">
             <span class="badge" id="statusBadge"></span>
             <button class="secondary" id="save">Save draft</button>
-            <button id="submit">Submit</button>
+            <button class="secondary writer-self-review-button" id="runWriterSelfReview" type="button">Run Self-Review</button>
+            <button id="submit">Submit for Review</button>
           </div>
+          <section class="writer-self-review-card hidden" id="writerSelfReviewCard" aria-labelledby="writerSelfReviewTitle">
+            <div class="writer-self-review-head">
+              <div>
+                <span class="writer-self-review-kicker">Optional draft check</span>
+                <h2 id="writerSelfReviewTitle">Your Self-Review</h2>
+              </div>
+              <span class="writer-self-review-score hidden" id="writerSelfReviewScore"></span>
+            </div>
+            <p class="writer-self-review-stale hidden" id="writerSelfReviewStale" role="status">Your article changed after this review. Run Self-Review again to check the latest draft.</p>
+            <p class="writer-self-review-message" id="writerSelfReviewMessage" role="status" aria-live="polite">Run a private AI check for grammar, readability, structure, and repetition. You can submit at any time.</p>
+            <div class="writer-self-review-results hidden" id="writerSelfReviewResults"></div>
+            <p class="writer-self-review-note">Advisory only. It does not check facts or a writing brief, rewrite your article, or affect submission.</p>
+          </section>
           <div id="checks" style="margin-top: 10px; display:flex; gap:10px; flex-wrap:wrap;"></div>
           <div class="muted" id="msg" style="margin-top: 10px"></div>
         </div>
@@ -163,6 +177,7 @@
         const spellcheckStatus = document.getElementById("spellcheckStatus");
         const copyLongButton = document.getElementById("copyLong");
         const downloadButtons = Array.from(document.querySelectorAll("[data-download-format]"));
+        const selfReviewButton = document.getElementById("runWriterSelfReview");
         let autosaveTimer = null;
         let autosaveInFlight = false;
         let autosaveQueued = false;
@@ -176,6 +191,97 @@
         let commentHighlightTimer = null;
         let commentHighlightCleanupTimer = null;
         let commentHighlightOverlays = [];
+        let writerSelfReviewExists = false;
+
+        const selfReviewCategoryLabels = {
+          grammar: "Grammar",
+          readability: "Readability",
+          structure: "Structure",
+          repetition: "Repetition"
+        };
+
+        function renderWriterSelfReview(review) {
+          const score = Number(review.overall_score);
+          const scores = review.category_scores || {};
+          const issues = Array.isArray(review.issues) ? review.issues : [];
+          const scoreLabel = score >= 8.5 ? "Strong draft" : score >= 7 ? "Good progress" : score >= 5 ? "Room to improve" : "Early draft";
+          document.getElementById("writerSelfReviewCard").classList.remove("hidden");
+          const scoreNode = document.getElementById("writerSelfReviewScore");
+          scoreNode.textContent = `${score.toFixed(1)}/10 · ${scoreLabel}`;
+          scoreNode.classList.remove("hidden");
+          document.getElementById("writerSelfReviewMessage").textContent = review.summary || "Review complete.";
+          const scoreRows = Object.entries(selfReviewCategoryLabels).map(([key, label]) => {
+            const entry = scores[key] || {};
+            const value = Math.max(0, Math.min(100, Number(entry.score) || 0));
+            return `<div class="writer-self-review-category"><div><strong>${APP.escapeHtml(label)}</strong><span>${value}/100</span></div><div class="writer-self-review-bar"><span style="width:${value}%"></span></div><p>${APP.escapeHtml(entry.reason || "")}</p></div>`;
+          }).join("");
+          const issueRows = issues.length ? issues.map((issue) => `
+            <article class="writer-self-review-issue writer-self-review-${APP.escapeHtml(issue.severity)}">
+              <div class="writer-self-review-issue-head"><span>${APP.escapeHtml(issue.severity)}</span><strong>${APP.escapeHtml(issue.title)}</strong><small>${APP.escapeHtml(selfReviewCategoryLabels[issue.category] || issue.category)}</small></div>
+              <p class="writer-self-review-location">${APP.escapeHtml(issue.location)}</p>
+              <p>${APP.escapeHtml(issue.explanation)}</p>
+              <p><strong>Suggestion:</strong> ${APP.escapeHtml(issue.recommendation)}</p>
+            </article>`).join("") : `<div class="writer-self-review-clear">No notable issues found in these areas. Nice work.</div>`;
+          document.getElementById("writerSelfReviewResults").innerHTML = `<div class="writer-self-review-categories">${scoreRows}</div><div class="writer-self-review-issues">${issueRows}</div><p class="writer-self-review-generated">Reviewed ${APP.escapeHtml(new Date(review.completed_at || review.created_at).toLocaleString())}</p>`;
+          document.getElementById("writerSelfReviewResults").classList.remove("hidden");
+          writerSelfReviewExists = true;
+          selfReviewButton.textContent = "Run Self-Review again";
+        }
+
+        async function loadWriterSelfReview() {
+          const card = document.getElementById("writerSelfReviewCard");
+          const message = document.getElementById("writerSelfReviewMessage");
+          const stale = document.getElementById("writerSelfReviewStale");
+          if (canEdit) card.classList.remove("hidden");
+          try {
+            const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(id)}/self-review`, { skipLoader: true });
+            if (out.review?.review_status === "completed") {
+              renderWriterSelfReview(out.review);
+              const localDraftChanged = canEdit && getDraftSnapshot() !== lastSavedSnapshot;
+              const isOutdated = out.outdated || localDraftChanged;
+              stale.classList.toggle("hidden", !isOutdated);
+              if (isOutdated) selfReviewButton.textContent = "Review updated draft";
+            }
+          } catch (error) {
+            message.textContent = error.message || "Self-Review is unavailable right now. You can still edit and submit your article.";
+          }
+          if (article.status === "draft" || article.status === "rework") card.classList.remove("hidden");
+        }
+
+        async function runWriterSelfReview() {
+          const button = selfReviewButton;
+          const message = document.getElementById("writerSelfReviewMessage");
+          const stale = document.getElementById("writerSelfReviewStale");
+          button.disabled = true;
+          document.getElementById("writerSelfReviewCard").classList.remove("hidden");
+          message.textContent = "Saving your latest draft before the review...";
+          try {
+            await waitForAutosaveIdle();
+            if (getDraftSnapshot() !== lastSavedSnapshot) await persistDraft({ skipLoader: true });
+            const reviewedSnapshot = getDraftSnapshot();
+            message.textContent = "Checking grammar, readability, structure, and repetition...";
+            const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(id)}/self-review`, {
+              method: "POST",
+              body: JSON.stringify({}),
+              skipLoader: true
+            });
+            renderWriterSelfReview(out.review);
+            const changedDuringReview = getDraftSnapshot() !== reviewedSnapshot;
+            stale.classList.toggle("hidden", !changedDuringReview);
+            if (changedDuringReview) {
+              button.textContent = "Review updated draft";
+              message.textContent = "This review covers the saved draft from when the scan started. Your newer edits are still available and have not been checked.";
+            } else {
+              stale.classList.add("hidden");
+              message.textContent = out.cached ? "Your saved review for this exact draft is shown below." : out.review.summary;
+            }
+          } catch (error) {
+            const detail = error.message || "Self-Review could not be completed.";
+            message.textContent = /can still|continue writing|submit/i.test(detail) ? detail : `${detail} You can still continue writing or submit.`;
+          } finally {
+            button.disabled = !canEdit;
+          }
+        }
 
         const countWords = (text) => {
           const t = String(text || "").replace(/\s+/g, " ").trim();
@@ -628,6 +734,7 @@
         document.getElementById("short").disabled = true;
         document.getElementById("save").disabled = true;
         document.getElementById("submit").disabled = true;
+        selfReviewButton.disabled = true;
         downloadButtons.forEach((button) => (button.disabled = true));
 
         const list = await APP.apiFetch("/api/articles");
@@ -705,6 +812,9 @@
           }
         }
 
+        selfReviewButton.disabled = !canEdit;
+        loadWriterSelfReview();
+
         document.getElementById("title").addEventListener("input", scheduleAutosave);
         document.getElementById("tags").addEventListener("input", scheduleAutosave);
         document.getElementById("short").addEventListener("input", () => {
@@ -714,12 +824,17 @@
         quill.on("text-change", (delta, _oldDelta, source) => {
           renderLongCount();
           if (source === "user") {
+            if (writerSelfReviewExists) {
+              document.getElementById("writerSelfReviewStale").classList.remove("hidden");
+              selfReviewButton.textContent = "Review updated draft";
+            }
             REVIEW_COMMENTS.transformAnchors(reviewComments, delta, quill.getText().replace(/\n$/, ""));
             REVIEW_COMMENTS.applyHighlights(quill, reviewComments, activeCommentId);
             renderWriterComments();
             scheduleAutosave();
           }
         });
+        selfReviewButton.addEventListener("click", runWriterSelfReview);
         spellcheckToggle.addEventListener("change", () => {
           spellcheckEnabled = spellcheckToggle.checked;
           window.localStorage.setItem("rw:spellcheck-enabled", spellcheckEnabled ? "true" : "false");

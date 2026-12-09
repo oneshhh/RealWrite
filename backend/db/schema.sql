@@ -96,6 +96,9 @@ create table if not exists articles (
   ai_check jsonb,
   plagiarism_score numeric(8,4),
   plagiarism_check jsonb,
+  manager_rating smallint constraint articles_manager_rating_range_check check (manager_rating is null or manager_rating between 1 and 10),
+  manager_rated_by uuid references users(id) on delete set null,
+  manager_rated_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   submitted_at timestamptz,
@@ -226,6 +229,25 @@ create table if not exists ai_editorial_reviews (
   completed_at timestamptz
 );
 
+create table if not exists ai_writer_self_reviews (
+  id uuid primary key default gen_random_uuid(),
+  organization_id text,
+  article_id uuid not null references articles(id) on delete cascade,
+  writer_id uuid references users(id) on delete set null,
+  article_revision_hash text not null,
+  model_identifier text not null,
+  prompt_version text not null,
+  overall_score numeric(3,1) check (overall_score between 0 and 10),
+  category_scores jsonb,
+  summary text,
+  issues jsonb not null default '[]'::jsonb,
+  review_status text not null default 'pending' check (review_status in ('pending', 'completed', 'failed')),
+  error_message text,
+  token_usage jsonb,
+  created_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+
 create index if not exists ai_editorial_reviews_article_idx
   on ai_editorial_reviews(article_id, created_at desc);
 create index if not exists ai_editorial_reviews_org_idx
@@ -237,6 +259,14 @@ create unique index if not exists ai_editorial_reviews_one_pending_idx
   where review_status = 'pending';
 alter table ai_editorial_reviews enable row level security;
 revoke all on table ai_editorial_reviews from anon, authenticated;
+create index if not exists ai_writer_self_reviews_article_idx on ai_writer_self_reviews(article_id, created_at desc);
+create index if not exists ai_writer_self_reviews_writer_idx on ai_writer_self_reviews(writer_id, created_at desc);
+create index if not exists ai_writer_self_reviews_org_idx on ai_writer_self_reviews(organization_id, created_at desc);
+create unique index if not exists ai_writer_self_reviews_one_pending_idx
+  on ai_writer_self_reviews(article_id, article_revision_hash)
+  where review_status = 'pending';
+alter table ai_writer_self_reviews enable row level security;
+revoke all on table ai_writer_self_reviews from anon, authenticated;
 notify pgrst, 'reload schema';
 create index if not exists idx_request_recipients_writer on project_request_recipients(writer_id, status);
 create index if not exists idx_payments_project on payments(project_id, created_at desc);

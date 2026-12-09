@@ -5376,12 +5376,12 @@ button.planner-day {
 }
 
 /* AI Editorial Review */
-.review-ai-panel { margin: 20px 0; padding: 22px; border: 1px solid #dbe5f0; border-radius: 18px; background: #fbfdff; }
+.review-ai-panel { min-width: 0; box-sizing: border-box; margin: 20px 0; padding: 22px; border: 1px solid #dbe5f0; border-radius: 18px; background: #fbfdff; }
 .review-ai-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .review-ai-heading h2 { margin: 3px 0 6px; color: #152b46; }
 .review-ai-heading p { margin: 0; max-width: 680px; }
 .review-ai-kicker { color: #2872c8; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-.review-ai-scorecard { display: grid; grid-template-columns: 124px 1fr; align-items: center; gap: 22px; margin-top: 18px; padding: 18px; border-radius: 14px; background: #f1f7ff; }
+.review-ai-scorecard { display: grid; grid-template-columns: 124px minmax(0, 1fr); align-items: center; gap: 22px; min-width: 0; margin-top: 18px; padding: 18px; border-radius: 14px; background: #f1f7ff; }
 .review-ai-score-ring { display: grid; width: 112px; height: 112px; place-items: center; border-radius: 50%; background: conic-gradient(#2872c8 var(--score), #d8e4f1 0); }
 .review-ai-score-ring > div { display: flex; width: 88px; height: 88px; align-items: baseline; justify-content: center; gap: 2px; padding-top: 24px; border-radius: 50%; background: #fff; }
 .review-ai-score-ring strong { color: #173a60; font-size: 34px; line-height: 1; }
@@ -5404,17 +5404,20 @@ button.planner-day {
 .review-ai-filters label { display: flex; align-items: center; gap: 8px; color: #52657a; font-size: 12px; font-weight: 700; }
 .review-ai-filters select { min-height: 36px; padding: 6px 10px; border: 1px solid #d4deea; border-radius: 9px; background: #fff; color: #24384f; }
 .review-ai-issues { display: grid; gap: 8px; }
-.review-ai-issue { overflow: hidden; border: 1px solid #e0e8f1; border-radius: 12px; background: #fff; }
-.review-ai-issue summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.review-ai-issue { min-width: 0; overflow: hidden; border: 1px solid #e0e8f1; border-radius: 12px; background: #fff; }
+.review-ai-issue summary { display: grid; grid-template-columns: 68px minmax(0, 1fr) 14px; align-items: center; gap: 10px; padding: 12px; cursor: pointer; list-style: none; }
 .review-ai-issue summary::-webkit-details-marker { display: none; }
-.review-ai-severity { min-width: 72px; padding: 4px 7px; border-radius: 16px; background: #eaf3ff; color: #245fa6; font-size: 10px; font-weight: 800; text-align: center; text-transform: uppercase; }
+.review-ai-severity { min-width: 0; padding: 4px 6px; border-radius: 16px; background: #eaf3ff; color: #245fa6; font-size: 10px; font-weight: 800; text-align: center; text-transform: uppercase; }
 .review-ai-major .review-ai-severity { background: #ffebeb; color: #b42318; }
 .review-ai-moderate .review-ai-severity { background: #fff4dc; color: #9a5b00; }
-.review-ai-issue summary strong { flex: 1; color: #233b55; font-size: 13px; }
-.review-ai-issue-category { color: #77879a; font-size: 11px; }
-.review-ai-issue-body { padding: 0 14px 12px 96px; color: #52657a; font-size: 12px; line-height: 1.55; }
+.review-ai-issue-heading { display: grid; min-width: 0; gap: 4px; }
+.review-ai-issue-heading strong { min-width: 0; color: #233b55; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.review-ai-issue-category { min-width: 0; color: #77879a; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+.review-ai-issue-toggle { width: 8px; height: 8px; border-right: 2px solid #8292a4; border-bottom: 2px solid #8292a4; transform: rotate(45deg) translateY(-2px); transition: transform .18s ease; }
+.review-ai-issue[open] .review-ai-issue-toggle { transform: rotate(225deg) translate(-2px, -1px); }
+.review-ai-issue-body { margin: 0 10px 10px; padding: 12px; border: 1px solid #e7edf4; border-radius: 9px; background: #f8fafc; color: #52657a; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
 .review-ai-issue-body p { margin: 7px 0; }
-.review-ai-issue-body blockquote { margin: 0 0 10px; padding: 9px 12px; border-left: 3px solid #70a8df; border-radius: 0 8px 8px 0; background: #f4f8fd; color: #34516f; }
+.review-ai-issue-body blockquote { max-width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 9px 12px; border-left: 3px solid #70a8df; border-radius: 0 8px 8px 0; background: #f4f8fd; color: #34516f; overflow-wrap: anywhere; }
 .review-ai-no-issues { padding: 16px; border-radius: 10px; background: #f1f8f3; color: #2e6d43; }
 .review-ai-outdated { margin-top: 12px; padding: 11px 13px; border: 1px solid #f0d79a; border-radius: 10px; background: #fff9e9; color: #7d590e; font-size: 13px; }
 .review-ai-disclaimer { margin: 14px 0 0; color: #718096; font-size: 11px; line-height: 1.5; }
@@ -5435,7 +5438,72 @@ button.planner-day {
   .review-ai-scorecard { grid-template-columns: 1fr; justify-items: center; text-align: center; }
   .review-ai-counts { justify-content: center; }
   .review-ai-categories { grid-template-columns: 1fr; }
-  .review-ai-issue summary { align-items: flex-start; flex-wrap: wrap; }
-  .review-ai-issue-category { width: 100%; padding-left: 82px; }
-  .review-ai-issue-body { padding-left: 14px; }
+  .review-ai-issue summary { grid-template-columns: 62px minmax(0, 1fr) 12px; gap: 8px; padding: 11px 10px; }
+  .review-ai-issue-body { margin: 0 8px 8px; padding: 10px; }
+}
+
+/* Writer self-review and manager article ratings */
+.writer-self-review-card,
+.manager-rating-card,
+.manager-writer-self-review { box-sizing: border-box; min-width: 0; margin-top: 14px; padding: 18px; border: 1px solid #dce8e2; border-radius: 15px; background: linear-gradient(145deg, #f8fcfa, #f5f9ff); }
+.writer-self-review-head,
+.manager-rating-head,
+.manager-writer-self-review-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.writer-self-review-kicker { color: #397a65; font-size: 10px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+.writer-self-review-head h2,
+.manager-rating-head h2,
+.manager-writer-self-review-head h3 { margin: 3px 0 0; color: #233b55; }
+.writer-self-review-score,
+.manager-writer-self-review-score { flex: 0 0 auto; padding: 8px 12px; border-radius: 20px; background: #e4f4eb; color: #176447; font-size: 14px; font-weight: 800; }
+.writer-self-review-card > p,
+.manager-rating-card > p { color: #65778a; font-size: 12px; line-height: 1.55; }
+.writer-self-review-stale { margin: 12px 0; padding: 10px 12px; border: 1px solid #efdbac; border-radius: 9px; background: #fff9e9; color: #805c12; font-size: 12px; }
+.writer-self-review-categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+.writer-self-review-category { min-width: 0; padding: 10px 12px; border: 1px solid #e2eaf0; border-radius: 10px; background: #fff; }
+.writer-self-review-category > div:first-child { display: flex; justify-content: space-between; gap: 8px; color: #314a62; font-size: 12px; }
+.writer-self-review-category > div:first-child span { white-space: nowrap; color: #2872c8; font-weight: 750; }
+.writer-self-review-category p { margin: 6px 0 0; color: #68798a; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.writer-self-review-bar { height: 5px; margin-top: 7px; overflow: hidden; border-radius: 6px; background: #e9eef3; }
+.writer-self-review-bar span { display: block; height: 100%; border-radius: inherit; background: #51a284; }
+.writer-self-review-issues { display: grid; gap: 8px; margin-top: 12px; }
+.writer-self-review-issue { min-width: 0; padding: 12px; border: 1px solid #e0e8ed; border-radius: 10px; background: #fff; color: #516579; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.writer-self-review-issue p { margin: 7px 0 0; }
+.writer-self-review-issue-head { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.writer-self-review-issue-head > span { padding: 3px 7px; border-radius: 12px; background: #eaf3ff; color: #245fa6; font-size: 9px; font-weight: 800; text-transform: uppercase; }
+.writer-self-review-moderate .writer-self-review-issue-head > span { background: #fff4dc; color: #9a5b00; }
+.writer-self-review-major .writer-self-review-issue-head > span { background: #ffebeb; color: #b42318; }
+.writer-self-review-issue-head strong { color: #253f58; }
+.writer-self-review-issue-head small { margin-left: auto; color: #75869a; }
+.writer-self-review-location { color: #47755f; font-weight: 700; }
+.writer-self-review-clear { padding: 12px; border-radius: 9px; background: #edf8f1; color: #286948; font-size: 12px; }
+.writer-self-review-generated { margin: 10px 0 0; color: #788898; font-size: 10px; }
+.writer-self-review-note { margin-bottom: 0; font-size: 11px !important; }
+.manager-rating-card { margin: 16px 0; background: #fff; }
+.manager-rating-current { padding: 7px 11px; border-radius: 18px; background: #edf4f8; color: #425c73; font-size: 12px; font-weight: 800; }
+.manager-rating-options { display: grid; grid-template-columns: repeat(10, minmax(32px, 1fr)); gap: 6px; margin-top: 12px; }
+.manager-rating-options label { position: relative; display: block; cursor: pointer; }
+.manager-rating-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.manager-rating-options label > span { display: grid; min-height: 38px; place-items: center; border: 1px solid #dbe5ed; border-radius: 9px; background: #f9fbfd; color: #3d5369; font-size: 13px; font-weight: 750; transition: .15s ease; }
+.manager-rating-options input:checked + span { border-color: #3f8068; background: #e7f4ed; color: #176447; box-shadow: 0 0 0 2px rgba(63, 128, 104, .12); }
+.manager-rating-options input:focus-visible + span { outline: 3px solid rgba(43, 119, 199, .3); outline-offset: 2px; }
+.manager-rating-scale { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; color: #77889a; font-size: 10px; }
+.manager-rating-scale strong { color: #38536b; }
+.manager-rating-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.manager-writer-self-review { margin: 14px 0 18px; padding: 14px; background: #f6fbf8; }
+.manager-writer-self-review-head h3 { font-size: 17px; }
+.manager-writer-self-review-summary { color: #5f7183; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.manager-writer-self-review-categories { display: flex; flex-wrap: wrap; gap: 6px; }
+.manager-writer-self-review-category { padding: 5px 7px; border-radius: 8px; background: #fff; color: #687a8d; font-size: 10px; }
+.manager-writer-self-review-category strong { color: #35516b; }
+.manager-writer-self-review-issue-list { display: grid; gap: 7px; margin-top: 10px; }
+.manager-writer-self-review-issue { padding: 9px; border: 1px solid #e3ebe7; border-radius: 9px; background: #fff; color: #607285; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.manager-writer-self-review-issue > span { display: block; margin-top: 2px; color: #397a65; font-weight: 700; }
+.manager-writer-self-review-issue p { margin: 5px 0 0; }
+.manager-writer-self-review-meta { margin: 9px 0 0; color: #7a8998; font-size: 10px; }
+.editor-form-actions { flex-wrap: wrap; align-items: center; gap: 9px; }
+@media (max-width: 700px) {
+  .writer-self-review-categories { grid-template-columns: 1fr; }
+  .manager-rating-options { grid-template-columns: repeat(5, minmax(38px, 1fr)); }
+  .manager-rating-scale { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .editor-form-actions { align-items: stretch; }
 }
