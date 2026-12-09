@@ -4,6 +4,7 @@ const { getSupabaseAdmin } = require("../utils/supabase");
 const { buildArticleUniqueId } = require("../utils/uniqueId");
 const { runAiCheck } = require("../services/aiCheck");
 const { runPlagiarismCheck } = require("../services/plagiarismCheck");
+const { plainText, reviewHash, runEditorialReview } = require("../services/editorialReview");
 const { notifyWriter } = require("../services/writerNotifications");
 const { createNotification } = require("../services/notifications");
 const { sendWriterNotificationEmail, renderEmailTemplate } = require("../services/emailNotifications");
@@ -521,6 +522,144 @@ router.get("/:id", authorizeRoles("writer", "manager", "admin"), async (req, res
   }
 });
 
+async function getEditorialReviewInputs(db, article) {
+  let brief = "";
+  if (article.request_id) {
+    const { data, error } = await db.from("project_requests").select("brief").eq("id", article.request_id).maybeSingle();
+    if (error) throw new Error(error.message);
+    brief = data?.brief || "";
+  }
+  return { articleText: plainText(article.long_description), brief: plainText(brief) };
+}
+
+router.get("/:id/editorial-review", authorizeRoles("manager", "admin"), async (req, res) => {
+  const db = getSupabaseAdmin();
+  let article;
+  try {
+    article = await requireArticleAccess(db, req.params.id, req.auth.user);
+  } catch (error) {
+    return res.status(error.status || 400).json({ error: error.message || "Could not load article" });
+  }
+  try {
+    const { articleText, brief } = await getEditorialReviewInputs(db, article);
+    const currentHash = reviewHash(articleText, brief, "");
+    const { data, error } = await db
+      .from("ai_editorial_reviews")
+      .select("id,article_revision_hash,model_identifier,prompt_version,rubric_version,overall_score,category_scores,editorial_summary,issues,review_status,error_message,token_usage,created_at,completed_at")
+      .eq("article_id", article.id)
+      .eq("review_status", "completed")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    const latest = data?.[0] || null;
+    return res.json({ review: latest, outdated: Boolean(latest && latest.article_revision_hash !== currentHash), currentHash });
+  } catch (error) {
+    return res.status(500).json({ error: "Could not load the saved editorial review." });
+  }
+});
+
+router.post("/:id/editorial-review", authorizeRoles("manager", "admin"), async (req, res) => {
+  const db = getSupabaseAdmin();
+  let article;
+  try {
+    article = await requireArticleAccess(db, req.params.id, req.auth.user);
+  } catch (error) {
+    return res.status(error.status || 400).json({ error: error.message || "Could not load article" });
+  }
+  if (article.status !== "submitted") return res.status(409).json({ error: "AI Editorial Review is available for submitted articles only." });
+
+  let pendingId = null;
+  try {
+    const { data: project, error: projectError } = await db.from("projects").select("organization_id").eq("id", article.project_id).single();
+    if (projectError) throw projectError;
+    if (req.auth.user.role === "manager" && project?.organization_id && req.auth.user.organization_id && project.organization_id !== req.auth.user.organization_id) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    const { brief } = await getEditorialReviewInputs(db, article);
+    const hash = reviewHash(plainText(article.long_description), brief, "");
+    const forceRerun = req.body?.rerun === true;
+
+    if (!forceRerun) {
+      const { data: cached, error: cachedError } = await db
+        .from("ai_editorial_reviews")
+        .select("id,article_revision_hash,model_identifier,prompt_version,rubric_version,overall_score,category_scores,editorial_summary,issues,review_status,error_message,token_usage,created_at,completed_at")
+        .eq("article_id", article.id)
+        .eq("article_revision_hash", hash)
+        .eq("model_identifier", String(process.env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it"))
+        .eq("prompt_version", "editorial-review-v1")
+        .eq("rubric_version", "editorial-scorecard-v1")
+        .eq("review_status", "completed")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (cachedError) throw cachedError;
+      if (cached?.[0]) return res.json({ review: cached[0], cached: true });
+    }
+
+    const dailyLimit = Math.max(1, Number(process.env.EDITORIAL_REVIEW_DAILY_LIMIT || 25));
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const { count: dailyCount, error: limitError } = await db
+      .from("ai_editorial_reviews")
+      .select("id", { count: "exact", head: true })
+      .eq("reviewer_id", req.auth.user.id)
+      .gte("created_at", dayStart.toISOString());
+    if (limitError) throw limitError;
+    if (Number(dailyCount || 0) >= dailyLimit) return res.status(429).json({ error: `Daily AI review limit reached (${dailyLimit}). Try again after 00:00 UTC.` });
+
+    const { data: pending, error: insertError } = await db
+      .from("ai_editorial_reviews")
+      .insert({
+        organization_id: project?.organization_id || null,
+        article_id: article.id,
+        article_revision_hash: hash,
+        reviewer_id: req.auth.user.id,
+        model_identifier: String(process.env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it"),
+        prompt_version: "editorial-review-v1",
+        rubric_version: "editorial-scorecard-v1",
+        review_status: "pending"
+      })
+      .select("id")
+      .single();
+    if (insertError) {
+      if (insertError.code === "23505") return res.status(409).json({ error: "An editorial review for this article is already running." });
+      throw insertError;
+    }
+    pendingId = pending.id;
+
+    const review = await runEditorialReview({ article, brief });
+    const { data: completed, error: saveError } = await db
+      .from("ai_editorial_reviews")
+      .update({
+        overall_score: review.overallScore,
+        category_scores: review.scores,
+        editorial_summary: review.summary,
+        issues: review.issues,
+        model_identifier: review.model,
+        prompt_version: review.promptVersion,
+        rubric_version: review.rubricVersion,
+        token_usage: review.tokenUsage,
+        review_status: "completed",
+        completed_at: new Date().toISOString()
+      })
+      .eq("id", pendingId)
+      .select("id,article_revision_hash,model_identifier,prompt_version,rubric_version,overall_score,category_scores,editorial_summary,issues,review_status,error_message,token_usage,created_at,completed_at")
+      .single();
+    if (saveError) throw saveError;
+    return res.json({ review: completed, cached: false });
+  } catch (error) {
+    if (pendingId) {
+      await db.from("ai_editorial_reviews").update({
+        review_status: "failed",
+        error_message: String(error.message || "Editorial review failed").slice(0, 500),
+        completed_at: new Date().toISOString()
+      }).eq("id", pendingId);
+    }
+    const status = error.status || 500;
+    if (status >= 500) return res.status(status).json({ error: error.status === 503 || error.status === 502 || error.status === 429 ? error.message : "Could not complete the AI editorial review. Please retry." });
+    return res.status(status).json({ error: error.message || "Could not complete the AI editorial review." });
+  }
+});
+
 router.get("/:id/review-comments", authorizeRoles("writer", "manager", "admin"), async (req, res) => {
   const db = getSupabaseAdmin();
   try {
@@ -766,7 +905,7 @@ router.post("/:id/submit", authorizeRoles("writer"), async (req, res) => {
   return res.json({ article: { ...updated, ...patchChecks } });
 });
 
-router.post("/:id/review", authorizeRoles("manager"), async (req, res) => {
+router.post("/:id/review", authorizeRoles("manager", "admin"), async (req, res) => {
   const { id } = req.params;
   const { action, manager_note, comments } = req.body || {};
   if (!["approved", "rejected", "rework"].includes(action)) return res.status(400).json({ error: "Invalid action" });
@@ -776,10 +915,12 @@ router.post("/:id/review", authorizeRoles("manager"), async (req, res) => {
   if (getErr) return res.status(400).json({ error: getErr.message });
   if (article.status !== "submitted") return res.status(400).json({ error: "Only submitted articles can be reviewed" });
 
-  try {
-    await requireManagerProjectAccess(db, article.project_id, req.auth.user.id);
-  } catch (e) {
-    return res.status(e.status || 400).json({ error: e.message || "Forbidden" });
+  if (req.auth.user.role !== "admin") {
+    try {
+      await requireManagerProjectAccess(db, article.project_id, req.auth.user.id);
+    } catch (e) {
+      return res.status(e.status || 400).json({ error: e.message || "Forbidden" });
+    }
   }
 
   let insertedComments = [];

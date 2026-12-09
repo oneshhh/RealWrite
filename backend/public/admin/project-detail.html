@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Project</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-2" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
@@ -45,12 +45,7 @@
               <input id="q" placeholder="Title or article ID..." />
             </label>
           </div>
-          <div class="admin-table-shell">
-            <table class="mobile-stack-table admin-table admin-articles-table">
-              <thead><tr><th>Article</th><th>Writer</th><th>Status</th><th>Payment</th><th>Updated</th><th>Actions</th></tr></thead>
-              <tbody id="rows"></tbody>
-            </table>
-          </div>
+          <div class="admin-article-grid" id="rows"></div>
           <div class="admin-panel-footer">
             <div class="admin-message" id="msg"></div>
             <div class="admin-pager">
@@ -92,7 +87,16 @@
         let total = null;
         let projects = [];
 
-        APP.ui.tableSkeleton("rows", { rows: 8, cols: 6 });
+        const renderArticleSkeletons = () => {
+          document.getElementById("rows").innerHTML = Array.from({ length: 6 })
+            .map(() => `<article class="admin-article-card is-skeleton">
+              <span class="rw-skeleton admin-article-skeleton-title"></span>
+              <span class="rw-skeleton admin-article-skeleton-line"></span>
+              <span class="rw-skeleton admin-article-skeleton-line short"></span>
+            </article>`)
+            .join("");
+        };
+        renderArticleSkeletons();
         APP.ui.textSkeleton("pageInfo", { kind: "line", width: "120px" });
 
         function updatePager() {
@@ -118,30 +122,55 @@
 
         async function renderRows(usersById, paymentsByArticleId, articles) {
           const projectName = new Map((projects || []).map((p) => [p.id, p.title]));
-          document.getElementById("rows").innerHTML = (articles || [])
-            .map((a) => {
+          const articleList = articles || [];
+          document.getElementById("rows").innerHTML = articleList.length
+            ? articleList.map((a) => {
               const u = usersById.get(a.writer_id);
               const p = paymentsByArticleId.get(a.id);
               const paid = p && p.status === "paid";
               const payText = p
                 ? `${paid ? "paid" : "pending"} • ₹${Number(p.amount || 0).toFixed(0)}`
                 : "—";
-              return `<tr>
-                <td data-label="Article">
-                  <div class="admin-table-primary">${APP.escapeHtml(a.title || "")}</div>
-                  <div class="muted">${APP.escapeHtml(a.unique_id || a.id)} • ${APP.escapeHtml(projectName.get(a.project_id) || "")}</div>
-                </td>
-                <td data-label="Writer">
-                  <div class="admin-table-primary">${APP.escapeHtml(u?.full_name || "—")}</div>
-                  <div class="muted">${APP.escapeHtml(u?.email || "")}</div>
-                </td>
-                <td data-label="Status">${APP.badgeForStatus(a.status)}</td>
-                <td data-label="Payment">${p ? (paid ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>") : "<span class='badge b-draft'>n/a</span>"}<div class="muted admin-table-subline">${APP.escapeHtml(payText)}</div></td>
-                <td class="muted" data-label="Updated">${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleString())}</td>
-                <td class="right" data-label="Actions"><button class="danger" data-del="${a.id}">Delete</button></td>
-              </tr>`;
-            })
-            .join("");
+              const reviewUrl = `/manager/review.html?id=${encodeURIComponent(a.id)}`;
+              return `<article class="admin-article-card">
+                <div class="admin-article-card-head">
+                  <div>
+                    <a class="admin-article-link" href="${reviewUrl}">${APP.escapeHtml(a.title || "Untitled article")}</a>
+                    <div class="admin-article-id">${APP.escapeHtml(a.unique_id || a.id)} • ${APP.escapeHtml(projectName.get(a.project_id) || "")}</div>
+                  </div>
+                  ${APP.badgeForStatus(a.status)}
+                </div>
+                <div class="admin-article-card-details">
+                  <div>
+                    <span>Writer</span>
+                    <strong>${APP.escapeHtml(u?.full_name || "—")}</strong>
+                    <small>${APP.escapeHtml(u?.email || "")}</small>
+                  </div>
+                  <div>
+                    <span>Payment</span>
+                    <strong>${p ? (paid ? "<span class='badge b-approved'>Paid</span>" : "<span class='badge b-submitted'>Pending</span>") : "<span class='badge b-draft'>N/A</span>"}</strong>
+                    <small>${APP.escapeHtml(payText)}</small>
+                  </div>
+                  <div>
+                    <span>Updated</span>
+                    <strong>${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleDateString())}</strong>
+                    <small>${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</small>
+                  </div>
+                </div>
+                <div class="admin-article-card-actions">
+                  <a class="admin-review-link" href="${reviewUrl}">Review article <span class="material-symbols-outlined" aria-hidden="true">arrow_outward</span></a>
+                  <button class="admin-icon-danger" data-del="${a.id}" type="button" aria-label="Delete ${APP.escapeHtml(a.title || "article")}" title="Delete article">
+                    <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                  </button>
+                </div>
+              </article>`;
+              })
+              .join("")
+            : `<div class="manager-dashboard-empty admin-article-empty">
+                <span class="material-symbols-outlined" aria-hidden="true">article</span>
+                <h3>No articles found</h3>
+                <p>Try another search, or wait for a writer to add the first article to this project.</p>
+              </div>`;
 
           for (const b of document.querySelectorAll("button[data-del]")) {
             b.onclick = async () => {
@@ -162,7 +191,7 @@
 
         async function loadArticles() {
           msg("");
-          APP.ui.tableSkeleton("rows", { rows: 8, cols: 6 });
+          renderArticleSkeletons();
           const qs = new URLSearchParams();
           qs.set("limit", String(pageSize));
           qs.set("offset", String(offset));

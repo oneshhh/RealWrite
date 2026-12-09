@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Users</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-account-invite-1" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
@@ -32,16 +32,12 @@
           <div class="admin-panel-head">
             <div>
               <p class="admin-section-kicker">Add someone</p>
-              <h2>Create app user</h2>
-              <p>Connect an existing Supabase Auth account to an app role. The authentication account must already exist.</p>
+              <h2>Invite a user</h2>
+              <p>Create their Real Write profile and send a secure Supabase invitation so they can choose their own password.</p>
             </div>
             <span class="admin-panel-symbol material-symbols-outlined" aria-hidden="true">person_add</span>
           </div>
           <div class="admin-form-grid admin-user-form-grid">
-            <label class="admin-field admin-field-wide">
-              <span>Auth user ID (UUID)</span>
-              <input id="id" placeholder="Paste the Supabase Auth user UUID" />
-            </label>
             <label class="admin-field">
               <span>Full name</span>
               <input id="name" placeholder="Full name" />
@@ -59,7 +55,7 @@
               </select>
             </label>
             <div class="admin-form-submit">
-              <button id="create" type="button"><span class="material-symbols-outlined" aria-hidden="true">add</span>Create user</button>
+              <button id="create" type="button"><span class="material-symbols-outlined" aria-hidden="true">outgoing_mail</span>Send invitation</button>
             </div>
           </div>
           <div class="admin-message" id="msg"></div>
@@ -83,6 +79,43 @@
         </section>
       </main>
     </div>
+
+    <dialog class="admin-dialog admin-password-dialog" id="passwordDialog">
+      <div class="admin-dialog-heading">
+        <div>
+          <p class="admin-section-kicker">Exceptional access</p>
+          <h2>Set a temporary password</h2>
+          <p id="passwordTarget">Choose a user.</p>
+        </div>
+        <button class="secondary admin-dialog-close" id="closePasswordDialog" type="button" aria-label="Close password dialog">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div class="admin-password-warning">
+        <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+        <p>Prefer “Send password reset.” Use this only when email recovery is unavailable, and share the temporary password securely.</p>
+      </div>
+      <div class="admin-password-dialog-form">
+        <label class="admin-field">
+          <span>Your administrator password</span>
+          <input id="adminCurrentPassword" type="password" autocomplete="current-password" />
+        </label>
+        <label class="admin-field">
+          <span>Temporary password</span>
+          <input id="temporaryPassword" type="password" autocomplete="new-password" />
+        </label>
+        <label class="admin-field">
+          <span>Confirm temporary password</span>
+          <input id="confirmTemporaryPassword" type="password" autocomplete="new-password" />
+        </label>
+      </div>
+      <p class="admin-password-rules">Use at least 12 characters with uppercase, lowercase, a number, and a symbol.</p>
+      <div class="admin-message" id="passwordMsg"></div>
+      <div class="admin-dialog-actions">
+        <button class="secondary" id="cancelPasswordDialog" type="button">Cancel</button>
+        <button id="saveTemporaryPassword" type="button">Set temporary password</button>
+      </div>
+    </dialog>
     <script>
       (async function () {
         const user = await APP.requireRole("admin");
@@ -98,6 +131,18 @@
         });
 
         const msg = (t) => (document.getElementById("msg").textContent = t || "");
+        const passwordDialog = document.getElementById("passwordDialog");
+        const passwordMsg = (t) => (document.getElementById("passwordMsg").textContent = t || "");
+        let passwordTargetId = null;
+
+        function closePasswordDialog() {
+          passwordTargetId = null;
+          document.getElementById("adminCurrentPassword").value = "";
+          document.getElementById("temporaryPassword").value = "";
+          document.getElementById("confirmTemporaryPassword").value = "";
+          passwordMsg("");
+          passwordDialog.close();
+        }
 
         async function refresh() {
           APP.ui.tableSkeleton("rows", { rows: 7, cols: 5 });
@@ -113,8 +158,12 @@
               <td data-label="Role"><span class="admin-role-chip">${APP.escapeHtml(u.role)}</span></td>
               <td data-label="Status">${u.is_active ? "<span class='badge b-approved'>active</span>" : "<span class='badge b-rejected'>inactive</span>"}</td>
               <td class="right admin-action-cell" data-label="Actions">
-                <button class="secondary" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Activate"}</button>
+                <div class="admin-user-actions">
+                  <button class="secondary" data-reset-password="${u.id}" data-name="${APP.escapeHtml(u.full_name || u.email)}" type="button">Send reset</button>
+                  <button class="secondary" data-set-password="${u.id}" data-name="${APP.escapeHtml(u.full_name || u.email)}" data-email="${APP.escapeHtml(u.email)}" type="button">Set password</button>
+                  <button class="secondary" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Activate"}</button>
                 ${u.role === "writer" ? `<button class="danger" data-delete="${u.id}" data-name="${APP.escapeHtml(u.full_name || u.email)}">Delete</button>` : ""}
+                </div>
               </td>
             </tr>`)
             .join("");
@@ -144,6 +193,29 @@
               }
             };
           }
+          for (const b of document.querySelectorAll("button[data-reset-password]")) {
+            b.onclick = async () => {
+              msg("");
+              const name = b.getAttribute("data-name") || "this user";
+              if (!confirm(`Send a password reset email to ${name}?`)) return;
+              try {
+                await APP.apiFetch(`/api/auth/users/${encodeURIComponent(b.getAttribute("data-reset-password"))}/password-reset`, { method: "POST" });
+                msg(`Password reset email sent to ${name}.`);
+              } catch (e) {
+                msg(e.message || String(e));
+              }
+            };
+          }
+          for (const b of document.querySelectorAll("button[data-set-password]")) {
+            b.onclick = () => {
+              passwordTargetId = b.getAttribute("data-set-password");
+              const name = b.getAttribute("data-name") || "this user";
+              const email = b.getAttribute("data-email") || "";
+              document.getElementById("passwordTarget").textContent = `${name}${email ? ` • ${email}` : ""}`;
+              passwordMsg("");
+              passwordDialog.showModal();
+            };
+          }
         }
         await refresh();
 
@@ -151,19 +223,38 @@
           msg("");
           try {
             const body = {
-              id: document.getElementById("id").value.trim(),
               email: document.getElementById("email").value.trim(),
               full_name: document.getElementById("name").value.trim(),
               role: document.getElementById("role").value
             };
             await APP.apiFetch("/api/auth/register", { method: "POST", body: JSON.stringify(body) });
-            document.getElementById("id").value = "";
             document.getElementById("email").value = "";
             document.getElementById("name").value = "";
             await refresh();
-            msg("Created.");
+            msg(`Invitation sent to ${body.email}.`);
           } catch (e) {
             msg(e.message || String(e));
+          }
+        };
+
+        document.getElementById("closePasswordDialog").onclick = closePasswordDialog;
+        document.getElementById("cancelPasswordDialog").onclick = closePasswordDialog;
+        document.getElementById("saveTemporaryPassword").onclick = async () => {
+          passwordMsg("");
+          if (!passwordTargetId) return passwordMsg("Choose a user first.");
+          try {
+            await APP.apiFetch(`/api/auth/users/${encodeURIComponent(passwordTargetId)}/password`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                current_password: document.getElementById("adminCurrentPassword").value,
+                new_password: document.getElementById("temporaryPassword").value,
+                confirm_password: document.getElementById("confirmTemporaryPassword").value
+              })
+            });
+            closePasswordDialog();
+            msg("Temporary password updated. Ask the user to change it after signing in.");
+          } catch (e) {
+            passwordMsg(e.message || String(e));
           }
         };
       })();

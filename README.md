@@ -31,6 +31,7 @@ The project is designed to be cloned, connected to your own Supabase and Postgre
 - Calendar notes and deadline visibility
 - Project messaging and person-to-person messaging
 - Optional AI-likeness checking through Hugging Face
+- Reviewer-triggered AI Editorial Review using Cloudflare Workers AI; findings and scores are stored separately from submitted article content
 - Built-in plagiarism-style similarity checks against articles already stored in the workspace
 - First-run setup page for environment configuration and admin bootstrap
 
@@ -139,6 +140,8 @@ If the app is not configured yet, open:
 ```text
 http://localhost:3000/setup.html
 ```
+
+To configure the optional Cloudflare Workers AI editorial review, see [Cloudflare Workers AI Editorial Review](docs/cloudflare-workers-ai-editorial-review.md).
 
 ## Configuration
 

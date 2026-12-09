@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Projects</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-2" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
@@ -37,12 +37,7 @@
             </div>
             <span class="admin-panel-symbol material-symbols-outlined" aria-hidden="true">folder_copy</span>
           </div>
-          <div class="admin-table-shell">
-            <table class="mobile-stack-table admin-table admin-projects-table">
-              <thead><tr><th>Project</th><th>Status</th><th>Created by</th><th>Created</th><th>Actions</th></tr></thead>
-              <tbody id="rows"></tbody>
-            </table>
-          </div>
+          <div class="admin-project-card-grid" id="rows"></div>
           <div class="admin-panel-footer"><div class="admin-message" id="msg"></div></div>
         </section>
       </main>
@@ -63,26 +58,65 @@
 
         const msg = (t) => (document.getElementById("msg").textContent = t || "");
 
+        const statusLabel = (value) => {
+          const text = String(value || "active").replace(/_/g, " ").trim();
+          return text ? text[0].toUpperCase() + text.slice(1) : "Active";
+        };
+
+        const checkChip = (enabled, icon, label) => `<span class="manager-dashboard-check ${enabled ? "is-on" : ""}">
+          <span class="material-symbols-outlined" aria-hidden="true">${enabled ? icon : "remove"}</span>${APP.escapeHtml(label)}
+        </span>`;
+
+        function renderSkeletons() {
+          document.getElementById("rows").innerHTML = Array.from({ length: 6 })
+            .map(() => `<article class="manager-dashboard-project-card is-skeleton">
+              <span class="rw-skeleton manager-dashboard-project-skeleton-title"></span>
+              <span class="rw-skeleton manager-dashboard-project-skeleton-line"></span>
+              <span class="rw-skeleton manager-dashboard-project-skeleton-line short"></span>
+            </article>`)
+            .join("");
+        }
+
         async function refresh() {
-          APP.ui.tableSkeleton("rows", { rows: 8, cols: 5 });
+          renderSkeletons();
           const projects = await APP.apiFetch("/api/projects");
           const allProjects = projects.projects || [];
           const activeProjects = allProjects.filter((project) => project.status === "active");
           document.getElementById("projectTotal").textContent = String(allProjects.length);
           document.getElementById("activeProjectTotal").textContent = String(activeProjects.length);
           document.getElementById("otherProjectTotal").textContent = String(allProjects.length - activeProjects.length);
-          document.getElementById("rows").innerHTML = (projects.projects || [])
-            .map((p) => `<tr>
-              <td data-label="Project"><div class="admin-table-primary">${APP.escapeHtml(p.title)}</div><div class="muted">${APP.escapeHtml(p.id)}</div></td>
-              <td data-label="Status"><span class="admin-status ${p.status === "active" ? "is-active" : ""}">${APP.escapeHtml(p.status || "unknown")}</span></td>
-              <td class="muted" data-label="Created by">${APP.escapeHtml(p.created_by)}</td>
-              <td class="muted" data-label="Created">${APP.escapeHtml(new Date(p.created_at).toLocaleString())}</td>
-              <td class="right admin-action-cell" data-label="Actions">
-                <a href="/admin/project-detail.html?id=${encodeURIComponent(p.id)}"><button class="secondary" type="button">Open project</button></a>
-                <button class="danger" data-delete="${p.id}" data-title="${APP.escapeHtml(p.title)}" type="button">Delete</button>
-              </td>
-            </tr>`)
-            .join("");
+          document.getElementById("rows").innerHTML = allProjects.length
+            ? allProjects
+                .map((p) => `<article class="manager-dashboard-project-card admin-project-card">
+                  <div class="manager-dashboard-project-topline">
+                    <span class="manager-dashboard-status">${APP.escapeHtml(statusLabel(p.status))}</span>
+                    <span class="material-symbols-outlined" aria-hidden="true">folder_open</span>
+                  </div>
+                  <div>
+                    <h3>${APP.escapeHtml(p.title || "Untitled project")}</h3>
+                    <p>${APP.escapeHtml(p.description || "Editorial workspace ready for assignments, submissions, and review.")}</p>
+                  </div>
+                  <div class="manager-dashboard-project-checks">
+                    ${checkChip(p.ai_check_enabled, "auto_awesome", "AI")}
+                    ${checkChip(p.plagiarism_check_enabled, "verified", "Originality")}
+                  </div>
+                  <div class="admin-project-card-meta">
+                    <span><span class="material-symbols-outlined" aria-hidden="true">person</span>${APP.escapeHtml(p.created_by || "Administrator")}</span>
+                    <span><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>${APP.escapeHtml(new Date(p.created_at).toLocaleDateString())}</span>
+                  </div>
+                  <div class="admin-project-card-actions">
+                    <a href="/admin/project-detail.html?id=${encodeURIComponent(p.id)}">Open workspace <span class="material-symbols-outlined" aria-hidden="true">arrow_outward</span></a>
+                    <button class="admin-icon-danger" data-delete="${p.id}" data-title="${APP.escapeHtml(p.title)}" type="button" aria-label="Delete ${APP.escapeHtml(p.title || "project")}" title="Delete project">
+                      <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                    </button>
+                  </div>
+                </article>`)
+                .join("")
+            : `<div class="manager-dashboard-empty admin-project-empty">
+                <span class="material-symbols-outlined" aria-hidden="true">folder_off</span>
+                <h3>No projects yet</h3>
+                <p>New workspaces will appear here as soon as a manager creates one.</p>
+              </div>`;
           for (const b of document.querySelectorAll("button[data-delete]")) {
             b.onclick = async () => {
               msg("");

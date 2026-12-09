@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Settings</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-2" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
@@ -158,6 +158,10 @@
                     <label for="ai_detector_model">AI Detector Model</label>
                     <input id="ai_detector_model" />
                   </div>
+                </div>
+                <div class="settings-note">
+                  <strong>Cloudflare Workers AI Editorial Review</strong><br />
+                  Configure <code>CLOUDFLARE_ACCOUNT_ID</code>, <code>CLOUDFLARE_API_TOKEN</code>, and optionally <code>WORKERS_AI_MODEL</code> in the backend host's environment variables or secrets. The API token is not stored by this Admin Settings page. Reviews send the article and its writing brief to Cloudflare only after a reviewer clicks Run AI Review.
                 </div>
                 <div class="settings-field">
                   <label for="deploy_token">Deploy Token</label>

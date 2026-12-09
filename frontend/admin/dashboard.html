@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Admin • Dashboard</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-refresh-2" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
     <script src="/shared/topbar.js"></script>
@@ -176,7 +176,7 @@
                 : "—";
               return `<tr>
                 <td data-label="Article">
-                  <div class="admin-table-primary">${APP.escapeHtml(a.title || "")}</div>
+                  <a class="admin-article-link" href="/manager/review.html?id=${encodeURIComponent(a.id)}">${APP.escapeHtml(a.title || "Untitled article")}</a>
                   <div class="muted">${APP.escapeHtml(a.unique_id || a.id)} • ${APP.escapeHtml(projectName.get(a.project_id) || "")}</div>
                 </td>
                 <td data-label="Writer">
@@ -186,7 +186,10 @@
                 <td data-label="Status">${APP.badgeForStatus(a.status)}</td>
                 <td data-label="Payment">${p ? (paid ? "<span class='badge b-approved'>paid</span>" : "<span class='badge b-submitted'>pending</span>") : "<span class='badge b-draft'>n/a</span>"}<div class="muted admin-table-subline">${APP.escapeHtml(payText)}</div></td>
                 <td class="muted" data-label="Updated">${APP.escapeHtml(new Date(a.updated_at || a.created_at).toLocaleString())}</td>
-                <td class="right" data-label="Actions"><button class="danger" data-del="${a.id}">Delete</button></td>
+                <td class="right admin-action-cell" data-label="Actions">
+                  <a href="/manager/review.html?id=${encodeURIComponent(a.id)}"><button class="secondary" type="button">Review</button></a>
+                  <button class="danger" data-del="${a.id}">Delete</button>
+                </td>
               </tr>`;
             })
             .join("");

@@ -44,7 +44,19 @@ function readRuntimeConfig() {
 }
 
 function loadRuntimeConfigIntoEnv({ overwrite = false } = {}) {
-  const config = readRuntimeConfig();
+  let config = readRuntimeConfig();
+  const retiredKeys = ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "WORKERS_AI_MODEL"];
+  if (retiredKeys.some((key) => Object.prototype.hasOwnProperty.call(config, key))) {
+    const cleaned = { ...config };
+    for (const key of retiredKeys) delete cleaned[key];
+    try {
+      fs.writeFileSync(CONFIG_PATH, `${JSON.stringify(cleaned, null, 2)}\n`, "utf8");
+      config = cleaned;
+    } catch {
+      // Runtime config can be read-only on hosted platforms; retired Cloudflare
+      // values are still ignored below even when they cannot be removed here.
+    }
+  }
   for (const [key, value] of Object.entries(config)) {
     if (value === undefined || value === null || value === "") continue;
     if (!overwrite && process.env[key]) continue;

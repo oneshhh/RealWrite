@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/assets/realwrite-logo.png" />
     <link rel="apple-touch-icon" href="/assets/realwrite-logo.png" />
     <title>Real Write • Manager • Review</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261009-selection-action-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ui-20261204-admin-review-1" />
     <link href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css" rel="stylesheet" />
     <script src="/shared/config.js"></script>
     <script src="/shared/app.js"></script>
@@ -97,7 +97,21 @@
                 <span class="material-symbols-outlined" aria-hidden="true">add_comment</span>
               </button>
             </div>
-            <aside class="review-comments-panel" aria-label="Inline review comments">
+            <aside class="review-comments-panel" aria-label="AI editorial review and inline comments">
+              <section class="review-ai-panel" aria-labelledby="aiEditorialHeading">
+                <div class="review-ai-heading">
+                  <div>
+                    <span class="review-ai-kicker">Reviewer assistant</span>
+                    <h2 id="aiEditorialHeading">AI Editorial Review</h2>
+                    <p class="muted">Identify potential editorial issues and evaluate article quality without modifying the original submission.</p>
+                  </div>
+                  <button id="runEditorialReview" type="button">Run AI Review</button>
+                </div>
+                <div id="editorialReviewMessage" class="muted" role="status" aria-live="polite"></div>
+                <div id="editorialReviewOutdated" class="review-ai-outdated hidden">This AI review was generated for an earlier version. Run a new AI review to analyse the latest submission.</div>
+                <div id="editorialReviewResults" class="hidden"></div>
+                <p class="review-ai-disclaimer">AI-generated suggestions are advisory and may contain inaccuracies. The original article has not been modified. Final editorial decisions remain with the reviewer.</p>
+              </section>
               <div class="review-comments-heading">
                 <div>
                   <div class="review-comments-kicker">Inline feedback</div>
@@ -139,15 +153,23 @@
     </div>
     <script>
       (async function () {
-        const user = await APP.requireRole("manager");
+        const user = await APP.requireRole("manager", "admin");
         if (!user) return;
+        const isAdmin = user.role === "admin";
         await renderTopbar({
           role: user.role,
-          links: [
-            { href: "/manager/dashboard.html", label: "Dashboard" },
-            { href: "/manager/review.html", label: "Review" },
-            { href: "/manager/payments.html", label: "Payments" }
-          ]
+          links: isAdmin
+            ? [
+                { href: "/admin/dashboard.html", label: "Dashboard" },
+                { href: "/admin/users.html", label: "Users" },
+                { href: "/admin/projects.html", label: "Projects" },
+                { href: "/admin/payments.html", label: "Payments" }
+              ]
+            : [
+                { href: "/manager/dashboard.html", label: "Dashboard" },
+                { href: "/manager/review.html", label: "Review" },
+                { href: "/manager/payments.html", label: "Payments" }
+              ]
         });
 
         const msg = (t) => (document.getElementById("msg").textContent = t || "");
@@ -379,6 +401,119 @@
           REVIEW_COMMENTS.applyHighlights(reviewQuill, currentHighlightComments(), activeCommentId);
         }
 
+        const editorialCategoryLabels = {
+          grammar: "Grammar and spelling",
+          readability: "Readability and clarity",
+          structure: "Structure and flow",
+          tone: "Tone and consistency",
+          repetition: "Repetition and redundancy",
+          briefCompliance: "Writing brief compliance"
+        };
+        const editorialSeverityLabels = { major: "Major", moderate: "Moderate", minor: "Minor" };
+
+        function editorialScoreClass(score) {
+          if (score >= 90) return "Excellent";
+          if (score >= 80) return "Good";
+          if (score >= 70) return "Needs improvement";
+          if (score >= 50) return "Significant improvement needed";
+          return "Extensive editorial review recommended";
+        }
+
+        function renderEditorialReview(review) {
+          const target = document.getElementById("editorialReviewResults");
+          const scores = review.category_scores || {};
+          const severityRank = { major: 0, moderate: 1, minor: 2 };
+          const issues = (Array.isArray(review.issues) ? review.issues : []).slice().sort((a, b) => (severityRank[a.severity] ?? 3) - (severityRank[b.severity] ?? 3));
+          const counts = { major: 0, moderate: 0, minor: 0 };
+          issues.forEach((issue) => { if (counts[issue.severity] !== undefined) counts[issue.severity] += 1; });
+          const score = Number(review.overall_score || 0);
+          const scoreHtml = Object.entries(editorialCategoryLabels).map(([key, label]) => {
+            const entry = scores[key] || {};
+            if (entry.score === null || entry.score === undefined) return `<div class="review-ai-category"><div><strong>${APP.escapeHtml(label)}</strong><span class="muted">Not assessed</span></div><p>${APP.escapeHtml(entry.reason || "")}</p></div>`;
+            const value = Math.max(0, Math.min(100, Number(entry.score) || 0));
+            return `<div class="review-ai-category"><div><strong>${APP.escapeHtml(label)}</strong><span>${value}/100</span></div><div class="review-ai-bar"><span style="width:${value}%"></span></div><p>${APP.escapeHtml(entry.reason || "")}</p></div>`;
+          }).join("");
+          const issueHtml = issues.map((issue) => `<details class="review-ai-issue review-ai-${APP.escapeHtml(issue.severity)}">
+            <summary><span class="review-ai-severity">${APP.escapeHtml(editorialSeverityLabels[issue.severity] || issue.severity)}</span><strong>${APP.escapeHtml(issue.title)}</strong><span class="review-ai-issue-category">${APP.escapeHtml(editorialCategoryLabels[issue.category] || issue.category)}</span></summary>
+            <div class="review-ai-issue-body">
+              ${issue.originalExcerpt ? `<blockquote>${APP.escapeHtml(issue.originalExcerpt)}</blockquote>` : ""}
+              <p><strong>Location:</strong> ${APP.escapeHtml(issue.location || "Article-wide")}</p>
+              <p><strong>Why it may need attention:</strong> ${APP.escapeHtml(issue.explanation)}</p>
+              <p><strong>Editorial recommendation:</strong> ${APP.escapeHtml(issue.recommendation)}</p>
+            </div>
+          </details>`).join("");
+          target.innerHTML = `<div class="review-ai-scorecard">
+            <div class="review-ai-score-ring" style="--score:${score * 3.6}deg"><div><strong>${score}</strong><span>/100</span></div></div>
+            <div><span class="review-ai-kicker">Advisory quality score</span><h3>${APP.escapeHtml(editorialScoreClass(score))}</h3><p>${APP.escapeHtml(review.editorial_summary || "")}</p><div class="review-ai-counts"><span class="major">${counts.major} major</span><span class="moderate">${counts.moderate} moderate</span><span class="minor">${counts.minor} minor</span><span>${issues.length} total</span></div></div>
+          </div>
+          <div class="review-ai-categories">${scoreHtml}</div>
+          <div class="review-ai-filters"><label>Severity <select id="editorialSeverityFilter"><option value="all">All severities</option><option value="major">Major</option><option value="moderate">Moderate</option><option value="minor">Minor</option></select></label><label>Category <select id="editorialCategoryFilter"><option value="all">All categories</option>${Object.entries(editorialCategoryLabels).map(([key,label])=>`<option value="${key}">${APP.escapeHtml(label)}</option>`).join("")}</select></label></div>
+          <div class="review-ai-issues" id="editorialIssueList">${issueHtml || `<div class="review-ai-no-issues">No meaningful editorial issues were identified.</div>`}</div>
+          <div class="review-ai-footer">Generated ${APP.escapeHtml(new Date(review.completed_at || review.created_at).toLocaleString())} · Model ${APP.escapeHtml(review.model_identifier || "Workers AI")}</div>`;
+          target.classList.remove("hidden");
+          const filterIssues = () => {
+            const severity = document.getElementById("editorialSeverityFilter").value;
+            const category = document.getElementById("editorialCategoryFilter").value;
+            for (const card of target.querySelectorAll(".review-ai-issue")) {
+              card.classList.toggle("hidden", (severity !== "all" && !card.classList.contains(`review-ai-${severity}`)) || (category !== "all" && card.querySelector(".review-ai-issue-category").textContent !== editorialCategoryLabels[category]));
+            }
+          };
+          target.querySelector("#editorialSeverityFilter").onchange = filterIssues;
+          target.querySelector("#editorialCategoryFilter").onchange = filterIssues;
+          document.getElementById("runEditorialReview").textContent = "Re-run AI Review";
+        }
+
+        async function loadEditorialReview(articleId) {
+          const result = document.getElementById("editorialReviewResults");
+          const message = document.getElementById("editorialReviewMessage");
+          const outdated = document.getElementById("editorialReviewOutdated");
+          result.classList.add("hidden");
+          message.textContent = "";
+          outdated.classList.add("hidden");
+          try {
+            const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(articleId)}/editorial-review`);
+            if (out.review?.review_status === "completed") {
+              renderEditorialReview(out.review);
+              outdated.classList.toggle("hidden", !out.outdated);
+            }
+          } catch (error) {
+            message.textContent = "Saved AI review could not be loaded. You can still request a new review.";
+          }
+          document.getElementById("runEditorialReview").textContent = result.classList.contains("hidden") ? "Run AI Review" : "Re-run AI Review";
+        }
+
+        async function runEditorialReview() {
+          if (!selected || selected.status !== "submitted") return;
+          const button = document.getElementById("runEditorialReview");
+          const message = document.getElementById("editorialReviewMessage");
+          let progress = null;
+          const isRerun = !document.getElementById("editorialReviewResults").classList.contains("hidden");
+          button.disabled = true;
+          message.classList.add("is-loading");
+          message.setAttribute("aria-busy", "true");
+          message.textContent = "Preparing article for analysis...";
+          document.getElementById("editorialReviewOutdated").classList.add("hidden");
+          try {
+            progress = setTimeout(() => { message.textContent = "Analysing article quality..."; }, 900);
+            const out = await APP.apiFetch(`/api/articles/${encodeURIComponent(selected.id)}/editorial-review`, {
+              method: "POST",
+              body: JSON.stringify({ rerun: isRerun })
+            });
+            clearTimeout(progress);
+            message.textContent = "Preparing editorial findings...";
+            renderEditorialReview(out.review);
+            document.getElementById("editorialReviewOutdated").classList.add("hidden");
+            message.textContent = "Review complete. The submitted article was not changed.";
+          } catch (error) {
+            message.textContent = error.message || "AI review failed. Please try again.";
+          } finally {
+            clearTimeout(progress);
+            message.classList.remove("is-loading");
+            message.setAttribute("aria-busy", "false");
+            button.disabled = selected?.status !== "submitted";
+          }
+        }
+
         function showCommentComposer(selection, comment = null) {
           hideSelectionAction();
           pendingSelection = selection;
@@ -450,8 +585,10 @@
           document.getElementById("aiScore").innerHTML = APP.checkBadge(a.ai_score);
           document.getElementById("plagScore").innerHTML = APP.checkBadge(a.plagiarism_score);
           setReviewActionsEnabled(a.status === "submitted");
+          document.getElementById("runEditorialReview").disabled = a.status !== "submitted";
           msg(a.status === "submitted" ? "" : "This article is not currently submitted for review.");
           await loadReviewComments(a.id);
+          await loadEditorialReview(a.id);
         }
 
         const filenameFromDisposition = (header, fallback) => {
@@ -566,6 +703,7 @@
             msg(e.message || String(e));
           }
         };
+        document.getElementById("runEditorialReview").onclick = runEditorialReview;
 
         document.getElementById("approve").onclick = () => act("approved");
         document.getElementById("reject").onclick = () => act("rejected");
