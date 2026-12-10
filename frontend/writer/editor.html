@@ -124,7 +124,7 @@
             <span class="badge" id="statusBadge"></span>
             <button class="secondary" id="save">Save draft</button>
             <button class="secondary writer-self-review-button" id="runWriterSelfReview" type="button">Run Self-Review</button>
-            <button id="submit">Submit for Review</button>
+            <button id="submit" type="button">Submit for Review</button>
           </div>
           <section class="writer-self-review-card hidden" id="writerSelfReviewCard" aria-labelledby="writerSelfReviewTitle">
             <div class="writer-self-review-head">
@@ -922,10 +922,13 @@
         };
         document.getElementById("submit").onclick = async () => {
           msg("");
+          const submitButton = document.getElementById("submit");
+          if (submitButton.disabled) return;
+          submitButton.disabled = true;
           try {
-            await APP.ui.runActionOverlay({
+            const result = await APP.ui.runActionOverlay({
               title: "Submitting...",
-              sub: "Sending to manager review",
+              sub: "Saving article and sending it to manager review",
               successSymbol: "check_circle",
               errorSymbol: "error",
               action: async () => {
@@ -942,10 +945,13 @@
                 return APP.apiFetch(`/api/articles/${encodeURIComponent(id)}/submit`, { method: "POST", skipLoader: true });
               }
             });
-            msg("Submitted to manager.");
+            msg(result?.checks_pending
+              ? "Submitted to manager. Screening checks are continuing in the background."
+              : "Submitted to manager.");
             setTimeout(() => (window.location.href = "/writer/dashboard.html"), 600);
           } catch (e) {
             msg(e.message || String(e));
+            submitButton.disabled = false;
           }
         };
       })();

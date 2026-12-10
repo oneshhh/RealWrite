@@ -1017,7 +1017,12 @@ router.patch("/:id", authorizeRoles("writer"), async (req, res) => {
   };
 
   const { data, error } = await db.from("articles").update(patch).eq("id", id).select("*").single();
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) {
+    if (writer_notes !== undefined && String(error.message || "").includes("writer_notes") && ["42703", "PGRST204"].includes(error.code)) {
+      return res.status(503).json({ error: "Writer notes are not enabled in the database yet. Apply backend/db/migrations/20261209_writer_self_review_and_manager_ratings.sql, then reload the database API schema." });
+    }
+    return res.status(400).json({ error: error.message });
+  }
 
   if (Array.isArray(review_comment_anchors)) {
     const updates = review_comment_anchors.slice(0, 100).map(async (anchor) => {
@@ -1051,6 +1056,9 @@ router.post("/:id/submit", authorizeRoles("writer"), async (req, res) => {
   const { data: article, error: getErr } = await db.from("articles").select("*").eq("id", id).single();
   if (getErr) return res.status(400).json({ error: getErr.message });
   if (article.writer_id !== req.auth.user.id) return res.status(403).json({ error: "Forbidden" });
+  if (article.status === "submitted") {
+    return res.json({ article: withoutWriterNotes(article), alreadySubmitted: true, checks_pending: false });
+  }
   if (!["draft", "rework"].includes(article.status)) return res.status(400).json({ error: "Cannot submit in this status" });
 
   const { data: project, error: pErr } = await db.from("projects").select("*").eq("id", article.project_id).single();
@@ -1064,38 +1072,71 @@ router.post("/:id/submit", authorizeRoles("writer"), async (req, res) => {
     .single();
   if (upErr) return res.status(400).json({ error: upErr.message });
 
-  // Checks (best-effort for now)
-  const patchChecks = {};
-  if (project.ai_check_enabled) patchChecks.ai_score = await runAiCheck(updated);
-  if (project.plagiarism_check_enabled) patchChecks.plagiarism_score = await runPlagiarismCheck(updated);
-  if (Object.keys(patchChecks).length) {
-    await db.from("articles").update(patchChecks).eq("id", id);
-  }
+  const actor = req.auth.user;
+  const appUrl = getPublicAppUrl(req);
+  const checksPending = Boolean(project.ai_check_enabled || project.plagiarism_check_enabled);
 
-  try {
-    await notifyProjectManagersByEmail(db, { article: updated, project, actor: req.auth.user, submittedAt: updated.submitted_at, appUrl: getPublicAppUrl(req) });
-  } catch (error) {
-    console.error("Could not prepare manager submission email:", error.message);
-  }
+  // Submission is complete once the status update succeeds. Screening and
+  // notifications run after the response so a slow provider/email service
+  // cannot leave the writer's submit action spinning or make a completed
+  // submission look like it failed.
+  setImmediate(() => {
+    void (async () => {
+      const checkTasks = [];
+      if (project.ai_check_enabled) checkTasks.push(runAiCheck(updated));
+      if (project.plagiarism_check_enabled) checkTasks.push(runPlagiarismCheck(updated));
+      const checkResults = await Promise.allSettled(checkTasks);
+      const patchChecks = {};
+      let resultIndex = 0;
+      if (project.ai_check_enabled) {
+        const result = checkResults[resultIndex++];
+        if (result.status === "fulfilled") patchChecks.ai_score = result.value;
+        else console.error("Could not run submission AI check:", result.reason?.message || result.reason);
+      }
+      if (project.plagiarism_check_enabled) {
+        const result = checkResults[resultIndex++];
+        if (result.status === "fulfilled") patchChecks.plagiarism_score = result.value;
+        else console.error("Could not run submission plagiarism check:", result.reason?.message || result.reason);
+      }
+      if (Object.keys(patchChecks).length) {
+        const { error: checkSaveError } = await db.from("articles").update(patchChecks).eq("id", id);
+        if (checkSaveError) console.error("Could not save submission screening results:", checkSaveError.message);
+      }
 
-  if (updated.request_id) {
-    try {
-      const requestContext = await getRequestArticleContext(db, updated.request_id, updated.writer_id, updated.project_id);
-      await syncRequestArticleProgress(db, {
-        request: requestContext.request,
-        writerId: updated.writer_id,
-        articleId: updated.id,
-        articleStatus: "submitted"
-      });
-      await notifyRequestManagers(db, {
-        article: updated,
-        request: requestContext.request,
-        actor: req.auth.user
-      });
-    } catch (_e) {}
-  }
+      try {
+        await notifyProjectManagersByEmail(db, {
+          article: updated,
+          project,
+          actor,
+          submittedAt: updated.submitted_at,
+          appUrl
+        });
+      } catch (error) {
+        console.error("Could not prepare manager submission email:", error.message);
+      }
 
-  return res.json({ article: { ...updated, ...patchChecks } });
+      if (updated.request_id) {
+        try {
+          const requestContext = await getRequestArticleContext(db, updated.request_id, updated.writer_id, updated.project_id);
+          await syncRequestArticleProgress(db, {
+            request: requestContext.request,
+            writerId: updated.writer_id,
+            articleId: updated.id,
+            articleStatus: "submitted"
+          });
+          await notifyRequestManagers(db, {
+            article: updated,
+            request: requestContext.request,
+            actor
+          });
+        } catch (error) {
+          console.error("Could not update request submission status:", error.message);
+        }
+      }
+    })().catch((error) => console.error("Could not finish submission follow-up work:", error.message || error));
+  });
+
+  return res.json({ article: withoutWriterNotes(updated), checks_pending: checksPending });
 });
 
 router.post("/:id/review", authorizeRoles("manager", "admin"), async (req, res) => {
