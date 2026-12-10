@@ -1018,8 +1018,13 @@ router.patch("/:id", authorizeRoles("writer"), async (req, res) => {
 
   const { data, error } = await db.from("articles").update(patch).eq("id", id).select("*").single();
   if (error) {
-    if (writer_notes !== undefined && String(error.message || "").includes("writer_notes") && ["42703", "PGRST204"].includes(error.code)) {
-      return res.status(503).json({ error: "Writer notes are not enabled in the database yet. Apply backend/db/migrations/20261209_writer_self_review_and_manager_ratings.sql, then reload the database API schema." });
+    if (writer_notes !== undefined && String(error.message || "").includes("writer_notes") && error.code === "PGRST204") {
+      console.error("[writer-draft] Supabase API schema cache cannot find public.articles.writer_notes (PGRST204).");
+      return res.status(503).json({ error: "The app's Supabase API cannot see public.articles.writer_notes (stale API schema cache or a different Supabase project URL). In the same Supabase project used by this app, run: NOTIFY pgrst, 'reload schema'; then restart/redeploy this app if its SUPABASE_URL was changed." });
+    }
+    if (writer_notes !== undefined && String(error.message || "").includes("writer_notes") && error.code === "42703") {
+      console.error("[writer-draft] Connected database reports public.articles.writer_notes is missing (42703).");
+      return res.status(503).json({ error: "The database currently used by this app does not have public.articles.writer_notes (42703). Verify the column in the same Supabase project named by the deployed SUPABASE_URL; the migration may have been run against another database." });
     }
     return res.status(400).json({ error: error.message });
   }
