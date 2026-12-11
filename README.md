@@ -121,27 +121,37 @@ AI Editorial Review is optional. A reviewer can use the normal manual review, ap
 
 ### Project requests
 
-Managers can create projects, raise article requests, assign writers, and coordinate project access.
+Managers can raise topic requests, follow their deadlines and writer responses, and manage project access.
 
-![Project requests and manager access](docs/screenshots/project-requests.png)
+![Project requests, project managers, and active manager access](docs/readme-assets/project-requests-managers.webp)
 
-### Review queue
+### Article review
 
-Managers can open submitted drafts, read the full article, add inline feedback, run available checks, and export work.
+Reviewers can open the submitted queue, read an article, run checks, and export the draft. The review workspace keeps the article visible alongside review actions.
 
-![Article review with AI and plagiarism checks](docs/screenshots/review-checks.png)
+![Reviewer queue and article review workspace](docs/readme-assets/reviewer-queue.webp)
+
+![Submitted article with reviewer actions and the full article text](docs/readme-assets/manager-article-review.webp)
+
+### AI Editorial Review
+
+The optional AI review provides an advisory quality score and category breakdown, then lists individual findings with excerpts and editorial recommendations.
+
+![AI Editorial Review score and category assessments](docs/readme-assets/ai-review-summary.webp)
+
+![Expandable AI editorial findings with location, explanation, and recommendation](docs/readme-assets/ai-review-issues.webp)
 
 ### Payments
 
-Real Write tracks paid and pending balances and payment counts. Managers can view project payment trends, and writers can review their own monthly paid and pending totals across a selected date range.
+Writers can review paid and pending totals and compare monthly payment trends over a selected date range.
 
-![Payments overview with totals and trend chart](docs/screenshots/payments-overview.png)
+![Writer payments overview with paid and pending totals and a monthly trend chart](docs/readme-assets/writer-payment-trend.webp)
 
 ### Payment history
 
-Managers can filter payment history by project, writer, and date range, then record completed payments.
+Managers can filter payment history by project, writer, and date range, select payments, and mark them paid.
 
-![Payment history table](docs/screenshots/payment-history.png)
+![Manager payment history with project and writer filters, payment status, and paid dates](docs/readme-assets/payment-history.webp)
 
 ## Technology
 

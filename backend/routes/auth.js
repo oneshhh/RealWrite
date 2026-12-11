@@ -18,19 +18,30 @@ function cookieOpts() {
   return { httpOnly: true, secure, sameSite: "Lax", path: "/", maxAgeMs: SESSION_MAX_AGE_MS };
 }
 
-function getPublicAppUrl(req) {
+function getPublicAppUrl() {
   const configured = String(process.env.APP_URL || "").trim().replace(/\/$/, "");
-  if (configured) return configured;
+  if (!configured) {
+    throw new Error("Set Admin Settings → Public App URL to the deployed HTTPS URL before sending invite or password-reset emails.");
+  }
 
-  const forwardedHost = String(req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim();
-  if (!forwardedHost) throw new Error("APP_URL is required to send account emails.");
-  const forwardedProto = String(req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim().toLowerCase();
-  const protocol = forwardedProto === "http" ? "http" : "https";
-  return `${protocol}://${forwardedHost}`;
+  let parsed;
+  try {
+    parsed = new URL(configured);
+  } catch {
+    throw new Error("Public App URL must be a complete HTTPS URL, for example https://your-app.example.com.");
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== "https:" || !hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]") {
+    throw new Error("Public App URL must use HTTPS and a publicly reachable hostname. Localhost links cannot be opened by invited users.");
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== "/" && parsed.pathname !== "")) {
+    throw new Error("Public App URL must contain only the HTTPS origin, without a path, query, or credentials.");
+  }
+  return parsed.origin;
 }
 
-function passwordSetupUrl(req, mode) {
-  return `${getPublicAppUrl(req)}/set-password.html?mode=${encodeURIComponent(mode)}`;
+function passwordSetupUrl(mode) {
+  return `${getPublicAppUrl()}/set-password.html?mode=${encodeURIComponent(mode)}`;
 }
 
 function setSessionCookies(res, session) {
@@ -120,7 +131,7 @@ router.post("/register", authorizeRoles("admin"), async (req, res) => {
 
   let redirectTo;
   try {
-    redirectTo = passwordSetupUrl(req, "invite");
+    redirectTo = passwordSetupUrl("invite");
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }
@@ -185,7 +196,7 @@ router.post("/users/:id/password-reset", authorizeRoles("admin"), async (req, re
 
   let redirectTo;
   try {
-    redirectTo = passwordSetupUrl(req, "recovery");
+    redirectTo = passwordSetupUrl("recovery");
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }
